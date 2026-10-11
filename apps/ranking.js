@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-09-03 22:39:10
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-10-10 16:38:51
+ * @LastEditTime: 2026-10-11 11:41:50
  * @FilePath: /kh-plugin/apps/ranking.js
  * @Description: 群员排行
  * 
@@ -191,7 +191,7 @@ export class KhRanking extends BaseApp {
 
         // 受理反馈
         let tempMsgId = null;
-        const res = await e.reply(`正在统计本群的${rankTitle}，请稍候...`);
+        const res = await e.reply(`正在统计本群的${rankTitle}，请稍候...`, true, { recallMsg: 10 });
         if (res && res.message_id) {
             tempMsgId = res.message_id;
         }
@@ -247,7 +247,7 @@ export class KhRanking extends BaseApp {
             : keys.filter(k => /^[^:]+$/.test(k.slice(prefix.length)));
 
         if (userKeys.length === 0) {
-            await e.reply("本群暂无任何身份记录。");
+            await e.reply("本群暂无任何身份记录。", true, { recallMsg: 10 });
             return true;
         }
 
@@ -413,7 +413,7 @@ export class KhRanking extends BaseApp {
         const topN = buildDisplayRankList(rankList, promotedUids, config.rankLimit);
 
         if (topN.length === 0) {
-            await e.reply(`数据不足，暂无${rankTitle}诞生。`);
+            await e.reply(`数据不足，暂无${rankTitle}诞生。`, true);
             return true;
         }
 
@@ -423,7 +423,7 @@ export class KhRanking extends BaseApp {
             const effectiveScale = capRankScale(topN.length, config.renderScale);
             const img = await this.rankRender(e.group_id, gname, topN, rankType, rankTitle, effectiveScale);
             if (img) {
-                await e.reply(img);
+                await e.reply(img, true);
                 if (tempMsgId && e.group) {
                     try {
                         await e.group.recallMsg(tempMsgId);
@@ -434,7 +434,7 @@ export class KhRanking extends BaseApp {
             }
         } catch (err) {
             log.e(`生成排行榜失败: ${err}`);
-            await e.reply("生成排行榜时发生错误。");
+            await e.reply("生成排行榜时发生错误。", true);
         }
         return true;
 
