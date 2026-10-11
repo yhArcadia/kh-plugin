@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-09-03 22:39:10
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-10-11 11:41:50
+ * @LastEditTime: 2026-10-11 11:57:54
  * @FilePath: /kh-plugin/apps/ranking.js
  * @Description: 群员排行
  * 
@@ -191,7 +191,7 @@ export class KhRanking extends BaseApp {
 
         // 受理反馈
         let tempMsgId = null;
-        const res = await e.reply(`正在统计本群的${rankTitle}，请稍候...`, true, { recallMsg: 10 });
+        const res = await e.reply(`正在统计本群的${rankTitle}，请稍候...`, true, { recallMsg: 30 });
         if (res && res.message_id) {
             tempMsgId = res.message_id;
         }
@@ -414,6 +414,7 @@ export class KhRanking extends BaseApp {
 
         if (topN.length === 0) {
             await e.reply(`数据不足，暂无${rankTitle}诞生。`, true);
+            this.recallMsg(tempMsgId, e);
             return true;
         }
 
@@ -424,13 +425,7 @@ export class KhRanking extends BaseApp {
             const img = await this.rankRender(e.group_id, gname, topN, rankType, rankTitle, effectiveScale);
             if (img) {
                 await e.reply(img, true);
-                if (tempMsgId && e.group) {
-                    try {
-                        await e.group.recallMsg(tempMsgId);
-                    } catch (recallErr) {
-                        log.e(`撤回排行榜提示消息失败: ${recallErr.message}`);
-                    }
-                }
+                this.recallMsg(tempMsgId, e);
             }
         } catch (err) {
             log.e(`生成排行榜失败: ${err}`);
@@ -438,5 +433,15 @@ export class KhRanking extends BaseApp {
         }
         return true;
 
+    }
+
+    async recallMsg(tempMsgId, e) {
+        if (tempMsgId && e.group) {
+            try {
+                await e.group.recallMsg(tempMsgId);
+            } catch (recallErr) {
+                log.e(`撤回排行榜提示消息失败: ${recallErr.message}`);
+            }
+        }
     }
 }
