@@ -9,11 +9,14 @@
  * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
  */
 
+import { scheduleBackfill } from './history-scheduler.js';
 import { canRetainText } from './event.js';
 import { MessageRecorder } from './recorder.js';
 import { Worker } from 'node:worker_threads';
 
 const key = Symbol.for('kh-plugin.message-stats.listener');
+
+export function currentRecorder() { return globalThis[key]; }
 
 export function readStats(filename, query) {
   return new Promise((resolve, reject) => {
@@ -38,6 +41,8 @@ export async function messageStatsStatus(gid) {
   }
   if (recorder.phase === '就绪') {
     try {
+      const history = recorder.store.historyStatus(gid ? Number(gid) : null);
+      lines.push('历史补录：' + (recorder.config.messageStatsBackfill || 'manual') + ' · 未完成任务 ' + history.partial + ' · 已完成的自动任务 ' + history.completed);
       pendingSummary ??= readStats(recorder.filename).finally(() => { pendingSummary = null; });
       const { total, recent, earliest, size, wal, texts } = await pendingSummary;
       lines.push('库内 ' + total + ' 条 · 近 7 天 ' + recent + ' 条 · 正文 ' + texts + ' 条',
@@ -77,7 +82,8 @@ export function registerMessageStats(bot, options) {
   if (bot.stat?.online === 2) start();
   else bot.once('online', start);
 
-  const close = () => recorder.close();
+  const stopHistory = scheduleBackfill(bot, recorder);
+  const close = () => { stopHistory(); recorder.close(); };
   process.once('exit', close);
   if (process.listenerCount('SIGINT') === 0) {
     process.once('SIGINT', () => {

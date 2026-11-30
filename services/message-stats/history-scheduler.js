@@ -1,0 +1,88 @@
+/*
+ * @Author: 渔火Arcadia  https://github.com/yhArcadia
+ * @Date: 2026-11-30 20:40:36
+ * @LastEditors: 渔火Arcadia
+ * @LastEditTime: 2026-11-30 20:46:26
+ * @FilePath: /kh-plugin/services/message-stats/history-scheduler.js
+ * @Description: 
+ * 
+ * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
+ */
+
+import { setTimeout as delay } from 'node:timers/promises';
+import { backfillGroup } from './backfill.js';
+
+export function scheduleBackfill(bot, recorder) {
+  let active = false, stopped = false, booted = false, offset = 0;
+  const { config } = recorder;
+  const permitted = gid => config.messageStatsEnabled && recorder.isGroupAllowed(gid, config) &&
+    !config.messageStatsExcludeGroups.includes(gid);
+  function groups() {
+    const result = [];
+    if (!recorder.store || recorder.phase !== '就绪') return result;
+    const online = bot.gl || new Map();
+    const now = Math.floor(Date.now() / 1000);
+    for (const { group_id } of recorder.store.knownHistoryGroups()) {
+      if (!online.has(group_id)) recorder.store.observeGroup(group_id, permitted(group_id), now);
+    }
+    for (const [id, entry] of online) {
+      const gid = Number(id);
+      if (!Number.isSafeInteger(gid) || gid <= 0) continue;
+      const enabled = permitted(gid);
+      const resume = recorder.store.observeGroup(gid, enabled, Math.floor(Date.now() / 1000));
+      if (enabled && entry.bot_id) result.push({ gid, self: String(entry.bot_id), resume, errors: 0, pages: 0 });
+    }
+    return result;
+  }
+  function observe() {
+    try { groups(); } catch (err) { recorder.log('发言补录采集范围更新失败', err); }
+  }
+  async function round() {
+    if (stopped || !booted || active || config.messageStatsBackfill !== 'on') return;
+    active = true;
+    try {
+      const list = groups();
+      if (!list.length) return;
+      const start = offset++ % list.length;
+      const queue = list.slice(start).concat(list.slice(0, start));
+      const deadline = Date.now() + 20 * 60000;
+      let pages = 0;
+      recorder.info('自动发言补录开始，群数 ' + queue.length);
+      while (queue.length && !stopped && Date.now() < deadline && config.messageStatsBackfill === 'on') {
+        const state = queue.shift();
+        const { gid, self, resume } = state;
+        if (!permitted(gid) || recorder.store.observeGroup(gid, true, Math.floor(Date.now() / 1000)) !== resume) continue;
+        const kind = !state.deep && (state.gap || state.pages % 5 === 0) ? -2 : -1;
+        try {
+          const gap = recorder.store.historyProgress(gid, self, -1);
+          const deep = recorder.store.historyProgress(gid, self, -2);
+          const since = kind === -1 ? (gap?.upper_at ?? deep?.upper_at ?? Math.floor(Date.now() / 1000)) - 300 : undefined;
+          const group = bot[self]?.pickGroup(gid) ?? bot.pickGroup(gid);
+          const done = await backfillGroup(recorder, group, gid, self, config.messageStatsRetentionDays, delay,
+            { kind, since, resume, page: state.pages + 1 });
+          if (done) state[kind === -2 ? 'deep' : 'gap'] = true;
+          state.errors = 0;
+        } catch (err) {
+          state.errors++;
+          recorder.log('群 ' + gid + ' 自动补录未完成：' + err.message);
+        }
+        pages++;
+        state.pages++;
+        if (state.errors < 3 && state.pages < 200 && !(state.deep && state.gap)) queue.push(state);
+        await delay(400);
+      }
+      recorder.info('自动发言补录本轮结束，调度页次 ' + pages);
+    } catch (err) { recorder.log('自动发言补录中断', err); }
+    finally { active = false; }
+  }
+  const boot = setTimeout(() => { booted = true; observe(); void round(); }, 300000).unref();
+  const timer = setInterval(round, 1800000).unref();
+  const changed = () => { observe(); void round(); };
+  bot.on('connect', round);
+  bot.on('kh.messageStatsConfigChanged', changed);
+  return () => {
+    stopped = true;
+    clearTimeout(boot); clearInterval(timer);
+    bot.off('connect', round); bot.off('kh.messageStatsConfigChanged', changed);
+  };
+}

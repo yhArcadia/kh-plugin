@@ -176,3 +176,4 @@ messageStatsTextGroups: []  # 开启正文后，留空表示全部采集群
 messageStatsTextRetentionDays: 90
 messageStatsTextPerUser: 2000
 messageStatsOthersDetail: admin
+messageStatsBackfill: manual  # manual 主人手动补录，on 自动补录，off 禁用

@@ -28,6 +28,9 @@ export default [
   { field: 'messageStatsTextRetentionDays', label: '正文保留天数', component: 'InputNumber', componentProps: { min: 1, precision: 0 } },
   { field: 'messageStatsTextPerUser', label: '每群每人正文条数', component: 'InputNumber', componentProps: { min: 1, precision: 0 } },
   {
+    field: 'messageStatsBackfill', label: '历史补录模式', component: 'Select',
+    componentProps: { options: [{ label: '仅手动', value: 'manual' }, { label: '自动', value: 'on' }, { label: '关闭', value: 'off' }] }
+  }, {
     field: 'messageStatsOthersDetail', label: '查看他人发言统计', component: 'Select',
     componentProps: { options: [{ label: '禁止', value: 'off' }, { label: '群管理和 Bot 主人', value: 'admin' }, { label: '仅 Bot 主人', value: 'master' }] }
   },

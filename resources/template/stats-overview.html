@@ -1,0 +1,133 @@
+<!--
+ * @Author: 渔火Arcadia  https://github.com/yhArcadia
+ * @Date: 2026-11-30 20:40:36
+ * @LastEditors: 渔火Arcadia
+ * @LastEditTime: 2026-11-30 20:46:01
+ * @FilePath: /kh-plugin/resources/template/stats-overview.html
+ * @Description: 
+ * 
+ * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
+-->
+
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<style>
+    {
+            {
+            @khFontCss
+        }
+    }
+</style>
+<style>
+    * {
+        box-sizing: border-box
+    }
+
+    body {
+        margin: 0;
+        width: 1000px;
+        background: #eff3f1;
+        font: 20px KHUnified, sans-serif;
+        color: #20392f;
+        transform-origin: 0 0
+    }
+
+    main {
+        padding: 42px
+    }
+
+    h1 {
+        font-size: 40px;
+        margin: 0 0 8px;
+        overflow-wrap: anywhere
+    }
+
+    h2 {
+        font-size: 22px;
+        margin: 26px 0 12px
+    }
+
+    .metrics,
+    .hours,
+    .days {
+        display: grid;
+        gap: 5px
+    }
+
+    .metrics {
+        grid-template-columns: repeat(4, 1fr);
+        margin-top: 22px
+    }
+
+    .metrics b {
+        background: white;
+        padding: 16px;
+        border-radius: 8px
+    }
+
+    .hours {
+        grid-template-columns: repeat(24, 1fr);
+        align-items: end
+    }
+
+    .bar {
+        height: 90px;
+        display: flex;
+        align-items: end;
+        background: #dde7e0
+    }
+
+    .bar i {
+        background: #238260;
+        width: 100%
+    }
+
+    small {
+        font-size: 15px
+    }
+
+    .days {
+        grid-template-columns: repeat(10, 1fr)
+    }
+
+    .day {
+        padding: 6px;
+        background: white;
+        text-align: center
+    }
+
+    .active {
+        background: #b8e0cd
+    }
+
+    .outside {
+        color: #8a948e
+    }
+
+    .type {
+        display: inline-block;
+        margin: 0 20px 6px 0
+    }
+</style>
+
+<body style="{{scale}}">
+    <main id="container">
+        <h1>{{target}} · 发言统计</h1>
+        <div>{{range}} · 北京时间 {{if filter}}· {{filter}}{{/if}}</div>
+        <div class="metrics"><b>{{data.total}} 条消息</b><b>{{data.chars}} 字</b><b>{{data.images}} 张图片</b><b>{{data.faces}}
+                个表情</b></div>
+        <h2>24 小时发言分布</h2>
+        <div class="hours">{{each hours item}}<div>
+                <div class="bar"><i style="height:{{item.height}}%"></i></div><small>{{item.h}}</small>
+            </div>{{/each}}</div>
+        <h2>查询期末近 30 天</h2>
+        <div class="days">{{each days item}}<div
+                class="day {{if item.outside}}outside{{else if item.count}}active{{/if}}">
+                <small>{{item.label}}</small><br>{{if item.outside}}—{{else}}{{item.count}}{{/if}}</div>{{/each}}</div>
+        <h2>消息主类型</h2>{{each types item}}<span class="type">{{item.label}} {{item.n}}</span>{{/each}}{{if
+        !data.total}}暂无记录{{/if}}
+    </main>
+</body>
+
+</html>

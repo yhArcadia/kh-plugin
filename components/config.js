@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-08-12 18:26:02
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-11-30 20:20:37
+ * @LastEditTime: 2026-11-30 20:45:05
  * @FilePath: /kh-plugin/components/config.js
  * @Description: 配置文件管理
  * 
@@ -69,6 +69,7 @@ export const defaultConfig = Object.freeze({
   messageStatsTextRetentionDays: 90,
   messageStatsTextPerUser: 2000,
   messageStatsOthersDetail: 'admin',
+  messageStatsBackfill: 'manual',
   linkedGroups: [],
   maxSaveLength: 100,
   maxRenderLength: 10,
@@ -141,6 +142,7 @@ function normalizeStatsConfig(config) {
   for (const [name, value] of Object.entries({ messageStatsTextRetentionDays, messageStatsTextPerUser })) {
     if (!Number.isSafeInteger(value) || value < 1) throw new Error(name + ' 必须为正整数');
   }
+  if (!['off', 'manual', 'on'].includes(config.messageStatsBackfill)) throw new Error('补录模式无效');
   if (!['off', 'admin', 'master'].includes(messageStatsOthersDetail)) throw new Error('无效的他人统计查询权限');
   if (!Array.isArray(messageStatsTextGroups) || messageStatsTextGroups.some(id =>
     !/^\d+$/.test(String(id)) || !Number.isSafeInteger(Number(id)) || Number(id) <= 0)) {
@@ -152,6 +154,7 @@ function normalizeStatsConfig(config) {
   }
   return {
     messageStatsEnabled, messageStatsRetentionDays, messageStatsRetainText, messageStatsTextRetentionDays,
+    messageStatsBackfill: config.messageStatsBackfill,
     messageStatsTextPerUser, messageStatsOthersDetail, messageStatsTextGroups: [...new Set(messageStatsTextGroups.map(Number))],
     messageStatsExcludeGroups: [...new Set(messageStatsExcludeGroups.map(Number))]
   };
@@ -227,7 +230,7 @@ export function loadUserConfig() {
       ...effective, ...(previousStatsConfig ?? {
         messageStatsEnabled: false,
         messageStatsRetentionDays: null, messageStatsExcludeGroups: [], messageStatsRetainText: false,
-        messageStatsTextGroups: [], messageStatsTextRetentionDays: null, messageStatsTextPerUser: null, messageStatsOthersDetail: 'off'
+        messageStatsTextGroups: [], messageStatsTextRetentionDays: null, messageStatsTextPerUser: null, messageStatsOthersDetail: 'off', messageStatsBackfill: 'off'
       }), messageStatsConfigError: err.message
     };
   }

@@ -71,6 +71,18 @@ export function openStore(DatabaseSync, filename) {
       ORDER BY occurred_at DESC, message_row_id DESC LIMIT ? OFFSET ?)`);
     const nextMember = db.prepare(`SELECT group_id,user_id FROM message_texts WHERE (group_id,user_id) > (?,?)
       ORDER BY group_id,user_id LIMIT 1`);
+    db.exec(`CREATE TABLE IF NOT EXISTS manual_backfill (
+      group_id INTEGER NOT NULL, self_id TEXT NOT NULL, days INTEGER NOT NULL,
+      lower_at INTEGER NOT NULL, upper_at INTEGER NOT NULL, seq TEXT,
+      PRIMARY KEY(group_id,self_id,days))`);
+    db.exec(`CREATE TABLE IF NOT EXISTS history_policy (
+      group_id INTEGER PRIMARY KEY, enabled INTEGER NOT NULL, resume_at INTEGER NOT NULL)`);
+    const policy = db.prepare('SELECT enabled,resume_at FROM history_policy WHERE group_id=?');
+    const setPolicy = db.prepare('INSERT OR REPLACE INTO history_policy VALUES (?,?,?)');
+    const clearAuto = db.prepare('DELETE FROM manual_backfill WHERE group_id=? AND days<0');
+    const progress = db.prepare('SELECT lower_at,upper_at,seq FROM manual_backfill WHERE group_id=? AND self_id=? AND days=?');
+    const checkpoint = db.prepare('INSERT OR REPLACE INTO manual_backfill VALUES (?,?,?,?,?,?)');
+    const finish = db.prepare('DELETE FROM manual_backfill WHERE group_id=? AND self_id=? AND days=?');
     let cursor = [0, 0];
     return {
       forget(key) { forgetText.run(key); },
@@ -86,7 +98,24 @@ export function openStore(DatabaseSync, filename) {
         }
         return true;
       },
-      write(rows, config) {
+      knownHistoryGroups() { return db.prepare('SELECT group_id FROM history_policy').all(); },
+      historyStatus(gid) {
+        const all = gid ? db.prepare('SELECT days,seq FROM manual_backfill WHERE group_id=?').all(gid)
+          : db.prepare('SELECT days,seq FROM manual_backfill').all();
+        return { partial: all.filter(row => row.seq !== null).length, completed: all.filter(row => row.seq === null).length };
+      },
+      observeGroup(gid, enabled, now) {
+        const old = policy.get(gid);
+        if (old?.enabled === Number(enabled)) return old.resume_at;
+        const resume = old || !enabled ? now : 0;
+        transaction(db, () => {
+          setPolicy.run(gid, Number(enabled), resume);
+          clearAuto.run(gid);
+        });
+        return resume;
+      },
+      historyProgress(gid, self, days) { return progress.get(gid, self, days); },
+      write(rows, config, page) {
         return transaction(db, () => {
           let inserted = 0;
           let missingId = 0;
@@ -104,6 +133,10 @@ export function openStore(DatabaseSync, filename) {
             member.run(group_id, user_id, row.nickname, row.card, row.title, row.role, at, at);
             inserted++;
             if (row.message_id === null) missingId++;
+          }
+          if (page) {
+            if (page.done && page.key[2] > 0) finish.run(...page.key);
+            else checkpoint.run(...page.key, page.lower, page.upper, page.seq);
           }
           return { inserted, missingId, duplicates: rows.length - inserted };
         });
