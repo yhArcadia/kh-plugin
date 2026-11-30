@@ -43,9 +43,12 @@ export async function backfillGroup(recorder, group, gid, self, days, pause = wa
     const upper = pending ? saved.upper_at : now;
     const lower = Math.max(pending ? saved.lower_at : task?.since ?? upper - days * 86400,
       now - config.messageStatsRetentionDays * 86400, task?.resume ?? 0);
-    let seq = saved?.seq == null ? 0 : Number(saved.seq);
+    // 旧断点只有短 ID，无法证明它是该页最早的一条；沿用原区间，从首页重新校准。
+    const match = /^v2:(-?\d+):(\d+)$/.exec(saved?.seq ?? '');
+    let seq = match ? Number(match[1]) : undefined;
+    let before = match ? sequence(match[2]) : Infinity;
     let inserted = 0, skipped = 0, textsWritten = 0;
-    if (!task || !pending) recorder.info('发言补录开始：群 ' + gid + '，回溯 ' + days + ' 天，游标 ' + seq);
+    if (!task || !pending) recorder.info('发言补录开始：群 ' + gid + '，回溯 ' + days + ' 天，游标 ' + (seq ?? '首页'));
     const deadline = Date.now() + 20 * 60000;
     for (let page = 1; page <= (task ? 1 : 200) && Date.now() < deadline; page++) {
       if (!allowed()) throw new Error('采集状态已改变');
@@ -55,10 +58,17 @@ export async function backfillGroup(recorder, group, gid, self, days, pause = wa
       if (!allowed()) throw new Error('采集状态已改变');
       if (task && recorder.store.observeGroup(Number(gid), true, Math.floor(Date.now() / 1000)) !== task.resume) throw new Error('本群采集范围已改变');
       const rows = [];
-      let oldest = Infinity, next = Infinity;
+      let oldest = Infinity, nextOrder = Infinity, next;
       for (const item of history) {
         if (item.group_id != null && Number(item.group_id) !== Number(gid)) throw new Error('历史接口返回了其他群的数据');
-        next = Math.min(next, sequence(item.message_seq));
+        // NapCat 的接口按 message_seq（短 ID）取页，群内顺序由 real_seq 决定。
+        const order = sequence(item.real_seq ?? item.message_seq);
+        const anchor = Number(item.message_seq);
+        if (!Number.isSafeInteger(anchor) || anchor === 0) throw new Error('历史页缺少可用的分页消息 ID');
+        if (order < nextOrder) {
+          nextOrder = order;
+          next = anchor;
+        }
         const time = Number(item.time);
         if (!Number.isSafeInteger(time) || time <= 0) throw new Error('历史页含无效时间');
         oldest = Math.min(oldest, time);
@@ -68,17 +78,17 @@ export async function backfillGroup(recorder, group, gid, self, days, pause = wa
         if (row?.message_id != null) rows.push(row);
         else if (row) skipped++;
       }
-      const reachedFirst = next === 1;
-      if (history.length === 1 && next === seq && seq > 1) next--;
-      if (seq && history.length && next >= seq && next !== 1) throw new Error('历史游标未前进，已保留上一页断点');
-      const done = history.length === 0 || oldest < lower || reachedFirst;
-      const result = recorder.store.write(rows, config, { key, lower, upper, seq: done ? null : String(next), done, automatic: Boolean(task) });
+      const onlyAnchor = history.length === 1 && next === seq && nextOrder === before;
+      if (history.length && !onlyAnchor && nextOrder >= before) throw new Error('历史页没有更早的群序号，已保留断点（上一页 ' + before + '，本页 ' + nextOrder + '）');
+      const done = history.length === 0 || oldest < lower || nextOrder === 1 || onlyAnchor;
+      const result = recorder.store.write(rows, config, { key, lower, upper, seq: done ? null : 'v2:' + next + ':' + nextOrder, done, automatic: Boolean(task) });
       inserted += result.inserted;
       textsWritten += result.textsWritten;
       if (done || (task ? task.page : page) % 10 === 0) recorder.info('群 ' + gid + ' 发言补录第 ' + (task?.page ?? page) + ' 页，新增指标 ' + inserted + ' 条，写入正文 ' + textsWritten + ' 条');
       if (task) return done;
       if (done) return '本群可读取的历史已补至时间下界或接口末尾，本轮新增 ' + inserted + ' 条指标，写入正文 ' + textsWritten + ' 条，跳过无稳定 ID ' + skipped + ' 条';
       seq = next;
+      before = nextOrder;
       await pause(400);
     }
     return '本轮新增 ' + inserted + ' 条指标，写入正文 ' + textsWritten + ' 条，补录未完成，再发相同指令可继续';
