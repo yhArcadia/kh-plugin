@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-09-01 19:25:44
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-11-30 20:21:58
+ * @LastEditTime: 2026-11-30 21:42:12
  * @FilePath: /kh-plugin/guoba/schemas/tab-advanced.js
  * @Description: 进阶配置页面
  * 
@@ -28,6 +28,13 @@ export default [
   { field: 'messageStatsTextRetentionDays', label: '正文保留天数', component: 'InputNumber', componentProps: { min: 1, precision: 0 } },
   { field: 'messageStatsTextPerUser', label: '每群每人正文条数', component: 'InputNumber', componentProps: { min: 1, precision: 0 } },
   {
+    field: 'messageStatsRollup', label: '长期发言趋势', component: 'Switch', bottomHelpMessage: '开启后长期保存每群每人每日指标；关闭后已生成的汇总保留。'
+  }, {
+    field: 'messageStatsHourlyDays', label: '小时汇总保留天数', component: 'InputNumber', componentProps: { min: 1, precision: 0 }
+  }, {
+    field: 'messageStatsBackfillDays', label: '默认回溯天数', component: 'InputNumber',
+    componentProps: { min: 0, precision: 0 }, bottomHelpMessage: '0 表示采用指标保留期。'
+  }, {
     field: 'messageStatsBackfill', label: '历史补录模式', component: 'Select',
     componentProps: { options: [{ label: '仅手动', value: 'manual' }, { label: '自动', value: 'on' }, { label: '关闭', value: 'off' }] }
   }, {

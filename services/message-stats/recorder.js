@@ -226,9 +226,26 @@ export class MessageRecorder {
     try {
       if (this.phase === '就绪' && this.store && this.config.messageStatsRetentionDays > 0) {
         const cutoff = Math.floor(Date.now() / 1000) - this.config.messageStatsRetentionDays * 86400;
-        if (this.store.prune(cutoff) === 5000 || this.store.pruneText(Math.floor(Date.now() / 1000), this.config)) {
+        if (this.store.catchUpRollups(this.config)) {
+          this.cleanupTimer=setTimeout(()=>this.clean(),50).unref();
+          return;
+        }
+        const deleted = this.store.prune(cutoff);
+        this.cleanupDeleted = (this.cleanupDeleted || 0) + deleted;
+        if (deleted === 5000 || this.store.pruneText(Math.floor(Date.now() / 1000), this.config)) {
           this.cleanupTimer = setTimeout(() => this.clean(), 50).unref();
           return;
+        }
+        const removed = this.cleanupDeleted;
+        this.cleanupDeleted = 0;
+        if (removed) {
+          const started = Date.now();
+          try {
+            const day = new Date(Date.now()+8*3600000).toISOString().slice(0,10);
+            const result = this.store.compactAfterCleanup(removed,this.diskSpace(this.dir),day);
+            this.info('发言统计清理 ' + removed + ' 条，剩余 ' + result.remaining + ' 条，' +
+              (result.compacted ? '已整理数据库' : '跳过数据库整理') + '，整理检查用时 ' + (Date.now()-started) + ' ms');
+          } catch (err) { this.log('统计库空间整理未完成',err); }
         }
         this.checkHealth();
       }

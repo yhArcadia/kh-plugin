@@ -2,13 +2,14 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-11-30 19:22:03
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-11-30 19:35:26
+ * @LastEditTime: 2026-11-30 21:46:48
  * @FilePath: /kh-plugin/services/message-stats/store.js
  * @Description: 消息统计数据库操作
  * 
  * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
  */
 
+import { openRollups } from './rollups.js';
 import { canRetainText } from './event.js';
 import { initialSchema, textSchema } from './schema.js';
 import { countColumns } from './event.js';
@@ -62,7 +63,7 @@ export function openStore(DatabaseSync, filename) {
     const user = snapshotStatement(db, 'users', ['user_id'], ['latest_nickname']);
     const member = snapshotStatement(db, 'group_members', ['group_id', 'user_id'],
       ['latest_nickname', 'latest_card', 'latest_title', 'latest_role']);
-    const prune = db.prepare('DELETE FROM messages WHERE id IN (SELECT id FROM messages WHERE occurred_at < ? ORDER BY occurred_at LIMIT 5000)');
+    const prune = db.prepare('DELETE FROM messages WHERE id IN (SELECT id FROM messages WHERE occurred_at < ? ORDER BY occurred_at,id LIMIT 5000)');
     db.exec('CREATE TABLE IF NOT EXISTS recalled_messages (dedupe_key TEXT PRIMARY KEY) WITHOUT ROWID');
     const rememberRecall = db.prepare('INSERT INTO recalled_messages VALUES (?) ON CONFLICT DO NOTHING');
     const existingMessage = db.prepare('SELECT id FROM messages WHERE dedupe_key=? AND user_id=? AND occurred_at=?');
@@ -82,12 +83,18 @@ export function openStore(DatabaseSync, filename) {
       PRIMARY KEY(group_id,self_id,days))`);
     db.exec(`CREATE TABLE IF NOT EXISTS history_policy (
       group_id INTEGER PRIMARY KEY, enabled INTEGER NOT NULL, resume_at INTEGER NOT NULL)`);
+    db.exec('CREATE TABLE IF NOT EXISTS history_depth (group_id INTEGER PRIMARY KEY, days INTEGER NOT NULL)');
+    const getDepth = db.prepare('SELECT days FROM history_depth WHERE group_id=?');
+    const saveDepth = db.prepare('INSERT OR REPLACE INTO history_depth VALUES (?,?)');
     const policy = db.prepare('SELECT enabled,resume_at FROM history_policy WHERE group_id=?');
     const setPolicy = db.prepare('INSERT OR REPLACE INTO history_policy VALUES (?,?,?)');
     const clearAuto = db.prepare('DELETE FROM manual_backfill WHERE group_id=? AND days<0');
     const progress = db.prepare('SELECT lower_at,upper_at,seq FROM manual_backfill WHERE group_id=? AND self_id=? AND days=?');
     const checkpoint = db.prepare('INSERT OR REPLACE INTO manual_backfill VALUES (?,?,?,?,?,?)');
     const finish = db.prepare('DELETE FROM manual_backfill WHERE group_id=? AND self_id=? AND days=?');
+    db.exec('CREATE TABLE IF NOT EXISTS stats_maintenance (name TEXT PRIMARY KEY, value TEXT NOT NULL)');
+    let rollups;
+    if (db.prepare("SELECT 1 FROM sqlite_master WHERE name='stats_daily'").get()) rollups = openRollups(db);
     let cursor = [0, 0];
     return {
       forget(key) { transaction(db, () => { rememberRecall.run(key); forgetText.run(key); }); },
@@ -105,9 +112,10 @@ export function openStore(DatabaseSync, filename) {
       },
       knownHistoryGroups() { return db.prepare('SELECT group_id FROM history_policy').all(); },
       historyStatus(gid) {
-        const all = gid ? db.prepare('SELECT days,seq FROM manual_backfill WHERE group_id=?').all(gid)
-          : db.prepare('SELECT days,seq FROM manual_backfill').all();
-        return { partial: all.filter(row => row.seq !== null).length, completed: all.filter(row => row.seq === null).length };
+        const all = gid ? db.prepare('SELECT days,seq,upper_at FROM manual_backfill WHERE group_id=?').all(gid)
+          : db.prepare('SELECT days,seq,upper_at FROM manual_backfill').all();
+        const covered = all.filter(row => row.days === -1 && row.seq === null).map(row => row.upper_at);
+        return { covered: covered.length ? Math.min(...covered) : null, partial: all.filter(row => row.seq !== null).length, completed: all.filter(row => row.seq === null).length };
       },
       observeGroup(gid, enabled, now) {
         const old = policy.get(gid);
@@ -119,11 +127,33 @@ export function openStore(DatabaseSync, filename) {
         });
         return resume;
       },
+      updateHistoryDepth(gid, days, previousDefault) {
+        const previous = getDepth.get(gid);
+        if (previous?.days === days) return;
+        transaction(db, () => {
+          if (previous || days !== previousDefault) clearAuto.run(gid);
+          saveDepth.run(gid, days);
+        });
+      },
       resetTextHistory(gid) {
         db.prepare("DELETE FROM manual_backfill WHERE group_id=? AND (days=-3 OR days LIKE 'text:%')").run(gid);
       },
+      compactAfterCleanup(deleted, freeBytes, today) {
+        if (!deleted) return null;
+        const remaining = db.prepare('SELECT count(*) n FROM messages').get().n;
+        const pages = db.prepare('PRAGMA page_count').get().page_count;
+        const size = pages * db.prepare('PRAGMA page_size').get().page_size;
+        const last = db.prepare("SELECT value FROM stats_maintenance WHERE name='vacuum'").get();
+        if (deleted > remaining * 0.1 && freeBytes > size * 2 && last?.value !== today) {
+          db.prepare("INSERT OR REPLACE INTO stats_maintenance VALUES ('vacuum',?)").run(today);
+          db.exec('VACUUM');
+          return { remaining, compacted: true };
+        }
+        return { remaining, compacted: false };
+      },
       historyProgress(gid, self, days) { return progress.get(gid, self, days); },
       write(rows, config, page) {
+        if (config?.messageStatsRollup && !rollups) rollups = transaction(db, () => openRollups(db));
         return transaction(db, () => {
           let inserted = 0;
           let missingId = 0;
@@ -140,6 +170,7 @@ export function openStore(DatabaseSync, filename) {
               }
             }
             if (!result.changes) continue;
+            if (config?.messageStatsRollup) rollups.add(row, result.lastInsertRowid, config.messageStatsHourlyDays);
             group.run(group_id, row.group_name, at, at);
             user.run(user_id, row.nickname, at, at);
             member.run(group_id, user_id, row.nickname, row.card, row.title, row.role, at, at);
@@ -153,7 +184,15 @@ export function openStore(DatabaseSync, filename) {
           return { inserted, missingId, duplicates: rows.length - inserted, ...(page ? { textsWritten } : {}) };
         });
       },
-      prune(cutoff) { return prune.run(cutoff).changes; },
+      catchUpRollups(config) {
+        if (!config.messageStatsRollup) return rollups && config.messageStatsHourlyDays > 0 ? rollups.trimHours(config.messageStatsHourlyDays) : false;
+        rollups ??= transaction(db, () => openRollups(db));
+        return transaction(db, () => rollups.catchUp(config.messageStatsHourlyDays));
+      },
+      prune(cutoff) {
+        if (!rollups) return prune.run(cutoff).changes;
+        return transaction(db, () => { rollups.archive(cutoff); return prune.run(cutoff).changes; });
+      },
       probeWrite() { db.exec('PRAGMA user_version=2'); },
       close() { db.close(); }
     };

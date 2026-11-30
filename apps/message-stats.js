@@ -12,25 +12,82 @@
 import { bodyScale, screenshot } from '../components/render.js';
 import { randomUUID } from 'node:crypto';
 import { config } from '../components/runtime.js';
-import { statsDbPath } from '../components/paths.js';
+import path from 'node:path';
+import { headsDir, pluginRoot, statsDbPath } from '../components/paths.js';
 import { isDivingGroup, isGroupAllowed } from '../utils/group-policy.js';
 import { log } from '../utils/logger.js';
 import { parseQuery } from '../services/message-stats/query.js';
 import { backfillGroup } from '../services/message-stats/backfill.js';
 import { currentRecorder, readStats } from '../services/message-stats/listener.js';
 
+function heatCalendar(request, bands) {
+  const months = new Map();
+  let max = 1;
+  for (const counts of Object.values(bands)) max = Math.max(max, ...counts);
+  for (let t = request.start; t < request.end; t += 86400) {
+    const date = new Date((t+28800)*1000).toISOString().slice(0,10);
+    const month = date.slice(0,7);
+    if (!months.has(month)) months.set(month, { month, days:[] });
+    const counts = bands[date.replaceAll('-','')] || [0,0,0,0];
+    months.get(month).days.push({ day: Number(date.slice(8)), shades: counts.map(n => n ? 0.18 + 0.82*Math.log1p(n)/Math.log1p(max) : 0) });
+  }
+  return [...months.values()];
+}
+
 let running = 0;
+let maintaining = false;
 export class MessageStats extends plugin {
   constructor() {
     super({
       name: 'kh插件-发言统计', dsc: '查询群成员发言概览', event: 'message', priority: 5000,
-      rule: [{ reg: '^#?(?:发言统计|kh发言)', fnc: 'overview' }, { reg: '^#kh补录(?:\\s*\\d+天)?$', fnc: 'backfill' }]
+      rule: [{ reg: '^#?(?:发言统计|kh发言|发言热力图|群发言榜|发言趋势)', fnc: 'overview' }, { reg: '^#kh补录(?:\\s*\\d+天)?$', fnc: 'backfill' },
+        { reg: '^#kh(?:备份$|清理过期统计$|导出发言(?:\\s|$))', fnc: 'maintain' }]
     });
+  }
+
+  async maintain(e) {
+    if (!e.isMaster) return false;
+    if (maintaining) { await e.reply('已有统计维护任务在运行'); return true; }
+    maintaining = true;
+    try {
+      const recorder = currentRecorder();
+      if (e.msg === '#kh清理过期统计') {
+        if (!recorder || recorder.phase !== '就绪') throw Error('统计库未就绪');
+        clearTimeout(recorder.cleanupTimer);
+        recorder.clean();
+        await e.reply(recorder.phase === '就绪' ? '已执行过期清理，剩余批次将在后台继续' : '清理暂停，请查看 #kh统计');
+        return true;
+      }
+      const directory = path.join(pluginRoot,'temp','stats-artifacts');
+      let job;
+      if (e.msg === '#kh备份') {
+        job = {kind:'backup',directory,headsDir,configFile:path.join(pluginRoot,'config','config.yaml')};
+      } else {
+        const match = /^#kh导出发言\s+(csv|json)(?:\s+(.*))?$/i.exec(e.msg);
+        if (!match) throw Error('用法：#kh导出发言 csv 或 json，可追加群、成员和时间范围');
+        const request = parseQuery({ msg:'#发言统计 '+(match[2] || ''),group_id:e.group_id,user_id:e.user_id,
+          at:e.at,isMaster:true,sender:e.sender },config);
+        if (!isGroupAllowed(request.groupId,config)) throw Error('该群不在插件允许范围');
+        if (request.userId === null && config.messageStatsOthersDetail === 'off') throw Error('当前设置禁止导出他人的明细');
+        job = {...request,kind:'export',format:match[1].toLowerCase(),directory};
+      }
+      const { file } = await readStats(statsDbPath,job);
+      const message = '已保存到服务器：'+file;
+      if (e.message_type === 'private') await e.reply(message);
+      else {
+        try { await e.bot.pickFriend(e.user_id).sendMsg(message); }
+        catch { await e.reply('文件已保存到插件 temp/stats-artifacts，私聊通知失败'); }
+      }
+    } catch (err) {
+      log.w('统计维护失败',err);
+      await e.reply('统计维护未完成，请核对参数及日志：' + (err.code ? err.code : String(err.message).split('\n')[0]));
+    } finally { maintaining=false; }
+    return true;
   }
 
   async backfill(e) {
     if (!e.isMaster || !e.group_id || isDivingGroup(e, config)) return false;
-    const days = Number(e.msg.match(/(\d+)天$/)?.[1] ?? config.messageStatsRetentionDays);
+    const days = Number(e.msg.match(/(\d+)天$/)?.[1] ?? Math.min(config.messageStatsBackfillDays || Infinity,config.messageStatsRetentionDays));
     try {
       const result = await backfillGroup(currentRecorder(), e.group, e.group_id, e.self_id, days);
       await e.reply(result);
@@ -44,13 +101,35 @@ export class MessageStats extends plugin {
   async overview(e) {
     if (isDivingGroup(e, config) || config.userBlacklist.includes(Number(e.user_id))) return false;
     let request;
-    try { request = parseQuery(e, config); }
+    const trend = /^#?发言趋势/.test(e.msg);
+    const heatmap = /^#?发言热力图/.test(e.msg);
+    const ranking = /^#?群发言榜/.test(e.msg);
+    try {
+      let msg = e.msg;
+      if (trend) msg=msg.replace(/^#?发言趋势/,'#发言统计 ');
+      if (heatmap) msg = msg.replace(/^#?发言热力图/, '#发言统计 一年 ');
+      if (ranking) msg = msg.replace(/^#?群发言榜/, '#发言统计 群 ');
+      request = parseQuery({ msg, group_id:e.group_id, user_id:e.user_id, at:e.at, sender:e.sender,
+        member:e.member, isMaster:e.isMaster }, config);
+      if (trend && request.type) throw Error('长期趋势按全部消息统计，不支持类型筛选');
+      request.allMonths = trend && !/(?:\d+天|本月|上月|一年)/.test(msg);
+      request.view = trend ? 'trend' : ranking ? 'ranking' : heatmap ? 'heatmap' : 'overview';
+    }
     catch (err) { await e.reply(err.message); return true; }
     if (!isGroupAllowed(request.groupId, config)) { await e.reply('该群不在插件允许范围'); return true; }
     if (running >= 2) { await e.reply('发言统计正在查询，请稍后再试'); return true; }
     running++;
     try {
       const data = await readStats(statsDbPath, request);
+      if (ranking || trend) {
+        const lines = trend ? data.trend.map(row=>row.month+'　'+row.n+' 条 · '+row.chars+' 字') : data.ranking.map((row,i) => (i+1) + '. ' + row.name + '　' + row.n + ' 条');
+        const heading = trend ? '发言趋势 · ' + (request.allMonths ? '最近有记录的 24 个月' : request.range) : '群发言榜 · ' + request.range;
+        const reply = heading + '\n' + (lines.join('\n') || (trend && !data.available ? '尚未生成长期汇总' : '暂无记录'));
+        if (request.privateReply && e.message_type !== 'private') {
+          try { await e.bot.pickFriend(e.user_id).sendMsg(reply); } catch { await e.reply('私发统计失败'); }
+        } else await e.reply(reply);
+        return true;
+      }
       const target = data.name || '全群';
       const peak = data.hours.indexOf(Math.max(...data.hours));
       const lines = [target + ' · 发言统计（' + request.range + '）',
@@ -75,7 +154,8 @@ export class MessageStats extends plugin {
         const peakCount = Math.max(1, ...data.hours);
         const names = { text: '文字', image: '图片', face: '表情', mface: '动画表情', record: '语音', video: '视频', file: '文件', forward: '转发', card: '卡片', reply: '回复', at: '提及', poke: '戳一戳', other: '其他' };
         const image = await Promise.race([
-          screenshot('stats-overview', randomUUID(), {
+          screenshot(heatmap ? 'stats-heatmap' : 'stats-overview', randomUUID(), {
+            calendar: heatmap ? heatCalendar(request,data.bands) : null,
             target, range: request.range,
             filter: names[request.type] || request.type, data, days, scale: bodyScale(config.renderScale),
             hours: data.hours.map((n, h) => ({ h, height: Math.round(n / peakCount * 100) })),

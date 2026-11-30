@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-11-30 19:22:03
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-11-30 19:33:33
+ * @LastEditTime: 2026-11-30 21:45:57
  * @FilePath: /kh-plugin/services/message-stats/listener.js
  * @Description: 
  * 
@@ -32,6 +32,13 @@ export async function messageStatsStatus(gid) {
   const recorder = globalThis[key];
   if (!recorder) return '发言统计：监听尚未注册';
   const lines = [recorder.status()];
+  const online = globalThis.Bot?.gl;
+  if (online instanceof Map) {
+    const eligible = [...online.keys()].map(Number).filter(id => Number.isSafeInteger(id) && id > 0 &&
+      recorder.config.messageStatsEnabled && recorder.isGroupAllowed(id, recorder.config) &&
+      !recorder.config.messageStatsExcludeGroups.includes(id));
+    lines.push('当前在线采集范围：' + eligible.length + ' 个群');
+  }
   if (gid) {
     const { config, isGroupAllowed } = recorder;
     const allowed = config.messageStatsEnabled && isGroupAllowed(gid, config) &&
@@ -43,6 +50,7 @@ export async function messageStatsStatus(gid) {
     try {
       const history = recorder.store.historyStatus(gid ? Number(gid) : null);
       lines.push('历史补录：' + (recorder.config.messageStatsBackfill || 'manual') + ' · 未完成任务 ' + history.partial + ' · 已完成的自动任务 ' + history.completed);
+      if (gid && history.covered) lines.push('近期缺口已确认至：' + new Date(history.covered * 1000).toLocaleString('zh-CN'));
       pendingSummary ??= readStats(recorder.filename).finally(() => { pendingSummary = null; });
       const { total, recent, earliest, size, wal, texts } = await pendingSummary;
       lines.push('库内 ' + total + ' 条 · 近 7 天 ' + recent + ' 条 · 正文 ' + texts + ' 条',
@@ -77,6 +85,12 @@ export function registerMessageStats(bot, options) {
     }
     catch (err) { options.log('发言事件格式异常，已跳过', err); }
   };
+  bot.on('kh.messageStatsConfigChanged', () => {
+    if (recorder.phase === '就绪' && !recorder.closed) {
+      clearTimeout(recorder.cleanupTimer);
+      recorder.clean();
+    }
+  });
   bot.on('message.group', record);
   bot.on('notice.group.recall', event => recorder.recall(event));
   if (bot.stat?.online === 2) start();

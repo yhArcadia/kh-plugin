@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-11-30 20:40:36
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-11-30 20:46:16
+ * @LastEditTime: 2026-11-30 21:43:23
  * @FilePath: /kh-plugin/services/message-stats/backfill.js
  * @Description: 
  * 
@@ -42,7 +42,7 @@ export async function backfillGroup(recorder, group, gid, self, days, pause = wa
     if (task?.kind === -2 && saved && !pending) return true;
     const upper = pending ? saved.upper_at : now;
     const lower = Math.max(pending ? saved.lower_at : task?.since ?? upper - days * 86400,
-      now - config.messageStatsRetentionDays * 86400, task?.resume ?? 0);
+      now - config.messageStatsRetentionDays * 86400, task ? upper - days * 86400 : 0, task?.resume ?? 0);
     // 旧断点只有短 ID，无法证明它是该页最早的一条；沿用原区间，从首页重新校准。
     const match = /^v2:(-?\d+):(\d+)$/.exec(saved?.seq ?? '');
     let seq = match ? Number(match[1]) : undefined;

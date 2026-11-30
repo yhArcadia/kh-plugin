@@ -2,9 +2,9 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-11-30 20:13:11
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-11-30 20:22:51
+ * @LastEditTime: 2026-11-30 21:46:09
  * @FilePath: /kh-plugin/services/message-stats/query.js
- * @Description: 
+ * @Description: 发言统计查询解析
  * 
  * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
  */
@@ -56,16 +56,43 @@ export function parseQuery(e, config, now = Math.floor(Date.now() / 1000)) {
   return { groupId, userId: wholeGroup ? null : userId, type, range, start, end, privateReply: crossGroup || other };
 }
 
-export function queryOverview(db, request) {
+export function queryFilter(request) {
   const { groupId, userId, type, start, end } = request;
   const where = ['group_id=?', 'occurred_at>=?', 'occurred_at<?'];
   const params = [groupId, start, end];
   if (userId !== null) { where.push('user_id=?'); params.push(userId); }
   if (type) { where.push('primary_type=?'); params.push(type); }
+  return { predicate: where.join(' AND '), params };
+}
+
+export function queryOverview(db, request) {
+  const { userId, groupId } = request;
+  const { predicate, params } = queryFilter(request);
+  if (request.view === 'trend') {
+    if (!db.prepare("SELECT 1 FROM sqlite_master WHERE name='stats_daily'").get()) return { trend:[], available:false };
+    const filters=['group_id=?'], args=[groupId];
+    if (userId!==null) {filters.push('user_id=?');args.push(userId);}
+    if (!request.allMonths) {
+      const date=t=>Number(new Date((t+28800)*1000).toISOString().slice(0,10).replaceAll('-',''));
+      filters.push('bucket BETWEEN ? AND ?');args.push(date(request.start),date(request.end-1));
+    }
+    const trend=db.prepare('SELECT CAST(bucket/100 AS INTEGER) AS month,sum(messages) AS n,sum(chars) AS chars FROM stats_daily WHERE '+
+      filters.join(' AND ')+' GROUP BY month ORDER BY month DESC LIMIT 24').all(...args);
+    return {trend,available:true};
+  }
+  if (request.view === 'ranking') {
+    const ranking = db.prepare(`SELECT m.user_id, count(*) AS n,
+      coalesce(nullif(g.latest_card,''),nullif(g.latest_nickname,''),cast(m.user_id AS TEXT)) AS name
+      FROM (SELECT group_id,user_id FROM messages WHERE ` + predicate + `) m
+      LEFT JOIN group_members g ON g.group_id=m.group_id AND g.user_id=m.user_id
+      GROUP BY m.group_id,m.user_id ORDER BY n DESC,m.user_id LIMIT 20`).all(...params);
+    return { ranking };
+  }
   const rows = db.prepare(`SELECT local_hour, primary_type, count(*) n, sum(text_chars) chars,
     sum(image_count) images, sum(face_count + emoji_count) faces FROM messages WHERE ` +
-    where.join(' AND ') + ' GROUP BY local_hour, primary_type').all(...params);
+    predicate + ' GROUP BY local_hour, primary_type').all(...params);
   const result = { total: 0, chars: 0, images: 0, faces: 0, hours: Array(24).fill(0), dates: {}, months: {}, types: {} };
+  if (request.view === 'heatmap') result.bands = {};
   for (const row of rows) {
     result.total += row.n;
     result.chars += row.chars;
@@ -73,6 +100,10 @@ export function queryOverview(db, request) {
     result.faces += row.faces;
     result.hours[row.local_hour % 100] += row.n;
     const date = Math.floor(row.local_hour / 100), month = Math.floor(date / 100);
+    if (result.bands) {
+      const bands = result.bands[date] ??= [0,0,0,0];
+      bands[Math.floor(row.local_hour % 100 / 6)] += row.n;
+    }
     result.dates[date] = (result.dates[date] || 0) + row.n;
     result.months[month] = (result.months[month] || 0) + row.n;
     result.types[row.primary_type] = (result.types[row.primary_type] || 0) + row.n;

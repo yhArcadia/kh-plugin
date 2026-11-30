@@ -2,9 +2,9 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-11-30 20:40:36
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-11-30 20:46:26
+ * @LastEditTime: 2026-11-30 21:43:37
  * @FilePath: /kh-plugin/services/message-stats/history-scheduler.js
- * @Description: 
+ * @Description: 发言补录采集范围更新
  * 
  * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
  */
@@ -13,7 +13,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { canRetainText } from './event.js';
 import { backfillGroup } from './backfill.js';
 
-export function scheduleBackfill(bot, recorder) {
+export function scheduleBackfill(bot, recorder, pause = delay) {
   let active = false, stopped = false, booted = false, offset = 0;
   const { config } = recorder;
   const permitted = gid => config.messageStatsEnabled && recorder.isGroupAllowed(gid, config) &&
@@ -56,11 +56,13 @@ export function scheduleBackfill(bot, recorder) {
         if (!permitted(gid) || recorder.store.observeGroup(gid, true, Math.floor(Date.now() / 1000)) !== resume) continue;
         const kind = !state.deep && (state.gap || state.pages % 5 === 0) ? -2 : -1;
         try {
+          const days = Math.min(config.messageStatsBackfillDays || Infinity, config.messageStatsRetentionDays);
+          recorder.store.updateHistoryDepth(gid, days, config.messageStatsRetentionDays);
           const gap = recorder.store.historyProgress(gid, self, -1);
           const deep = recorder.store.historyProgress(gid, self, canRetainText(config, gid) ? -3 : -2);
           const since = kind === -1 ? (gap?.upper_at ?? deep?.upper_at ?? Math.floor(Date.now() / 1000)) - 300 : undefined;
           const group = bot[self]?.pickGroup(gid) ?? bot.pickGroup(gid);
-          const done = await backfillGroup(recorder, group, gid, self, config.messageStatsRetentionDays, delay,
+          const done = await backfillGroup(recorder, group, gid, self, days, pause,
             { kind, since, resume, page: state.pages + 1 });
           if (done) state[kind === -2 ? 'deep' : 'gap'] = true;
           state.errors = 0;
@@ -71,7 +73,7 @@ export function scheduleBackfill(bot, recorder) {
         pages++;
         state.pages++;
         if (state.errors < 3 && state.pages < 200 && !(state.deep && state.gap)) queue.push(state);
-        await delay(400);
+        await pause(400);
       }
       recorder.info('自动发言补录本轮结束，调度页次 ' + pages);
     } catch (err) { recorder.log('自动发言补录中断', err); }
