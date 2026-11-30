@@ -9,7 +9,8 @@
  * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
  */
 
-import { initialSchema } from './schema.js';
+import { canRetainText } from './event.js';
+import { initialSchema, textSchema } from './schema.js';
 import { countColumns } from './event.js';
 
 const columns = ['dedupe_key', 'message_id', 'group_id', 'user_id', 'self_id',
@@ -45,12 +46,16 @@ export function openStore(DatabaseSync, filename) {
   try {
     db.exec('PRAGMA busy_timeout=100; PRAGMA foreign_keys=ON');
     const { user_version: version } = db.prepare('PRAGMA user_version').get();
-    if (version > 1) throw Object.assign(new Error('统计库版本 ' + version + ' 高于当前版本 1'), { code: 'STATS_SCHEMA' });
+    if (version > 2) throw Object.assign(new Error('统计库版本 ' + version + ' 高于当前版本 2'), { code: 'STATS_SCHEMA' });
     if (!version && db.prepare("SELECT 1 FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' LIMIT 1").get()) {
       throw Object.assign(new Error('统计库包含未识别的旧表，请先核对文件'), { code: 'STATS_SCHEMA' });
     }
     db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL');
-    if (!version) transaction(db, () => db.exec(initialSchema + '\nPRAGMA user_version=1;'));
+    if (version < 2) transaction(db, () => {
+      if (!version) db.exec(initialSchema);
+      db.exec(textSchema);
+      db.exec('PRAGMA user_version=2');
+    });
     const insert = db.prepare('INSERT INTO messages (' + columns.join(', ') + ') VALUES (' +
       columns.map(() => '?').join(', ') + ') ON CONFLICT(dedupe_key) DO NOTHING');
     const group = snapshotStatement(db, 'groups', ['group_id'], ['group_name']);
@@ -58,8 +63,30 @@ export function openStore(DatabaseSync, filename) {
     const member = snapshotStatement(db, 'group_members', ['group_id', 'user_id'],
       ['latest_nickname', 'latest_card', 'latest_title', 'latest_role']);
     const prune = db.prepare('DELETE FROM messages WHERE id IN (SELECT id FROM messages WHERE occurred_at < ? ORDER BY occurred_at LIMIT 5000)');
+    const saveText = db.prepare('INSERT INTO message_texts VALUES (?, ?, ?, ?, ?)');
+    const forgetText = db.prepare('DELETE FROM message_texts WHERE message_row_id=(SELECT id FROM messages WHERE dedupe_key=?)');
+    const expireText = db.prepare('DELETE FROM message_texts WHERE message_row_id IN (SELECT message_row_id FROM message_texts WHERE occurred_at < ? ORDER BY occurred_at LIMIT 5000)');
+    const trimMember = db.prepare(`DELETE FROM message_texts WHERE message_row_id IN (
+      SELECT message_row_id FROM message_texts WHERE group_id=? AND user_id=?
+      ORDER BY occurred_at DESC, message_row_id DESC LIMIT ? OFFSET ?)`);
+    const nextMember = db.prepare(`SELECT group_id,user_id FROM message_texts WHERE (group_id,user_id) > (?,?)
+      ORDER BY group_id,user_id LIMIT 1`);
+    let cursor = [0, 0];
     return {
-      write(rows) {
+      forget(key) { forgetText.run(key); },
+      pruneText(now, config) {
+        if (!config.messageStatsTextRetentionDays || !config.messageStatsTextPerUser) return false;
+        if (expireText.run(now - config.messageStatsTextRetentionDays * 86400).changes === 5000) return true;
+        for (let i = 0; i < 32; i++) {
+          const member = nextMember.get(...cursor);
+          if (!member) { cursor = [0, 0]; return false; }
+          const ids = [member.group_id, member.user_id];
+          if (trimMember.run(...ids, 5000, config.messageStatsTextPerUser).changes === 5000) return true;
+          cursor = ids;
+        }
+        return true;
+      },
+      write(rows, config) {
         return transaction(db, () => {
           let inserted = 0;
           let missingId = 0;
@@ -68,6 +95,10 @@ export function openStore(DatabaseSync, filename) {
             const result = insert.run(...columns.map(key => key === 'created_at' ? now : row[key]));
             if (!result.changes) continue;
             const { group_id, user_id, occurred_at: at } = row;
+            if (row.text && canRetainText(config, group_id) && at >= now - config.messageStatsTextRetentionDays * 86400) {
+              saveText.run(result.lastInsertRowid, group_id, user_id, at, row.text);
+              trimMember.run(group_id, user_id, 5000, config.messageStatsTextPerUser);
+            }
             group.run(group_id, row.group_name, at, at);
             user.run(user_id, row.nickname, at, at);
             member.run(group_id, user_id, row.nickname, row.card, row.title, row.role, at, at);
@@ -78,7 +109,7 @@ export function openStore(DatabaseSync, filename) {
         });
       },
       prune(cutoff) { return prune.run(cutoff).changes; },
-      probeWrite() { db.exec('PRAGMA user_version=1'); },
+      probeWrite() { db.exec('PRAGMA user_version=2'); },
       close() { db.close(); }
     };
   } catch (err) {

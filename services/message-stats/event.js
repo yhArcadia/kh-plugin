@@ -39,6 +39,11 @@ function cardKind(type, data) {
   } catch { return null; }
 }
 
+export function canRetainText(config, groupId) {
+  return config.messageStatsEnabled && config.messageStatsRetainText === true &&
+    (config.messageStatsTextGroups.length === 0 || config.messageStatsTextGroups.includes(groupId));
+}
+
 export function normalizeGroupMessage(e, config, isGroupAllowed) {
   if (!config.messageStatsEnabled || e?.message_type !== 'group' || e.guild_id || e.channel_id ||
     e.anonymous || e.sub_type === 'anonymous') return null;
@@ -74,6 +79,7 @@ export function normalizeGroupMessage(e, config, isGroupAllowed) {
   const str = value => typeof value === 'string' && value.length ? value : null;
   return {
     group_id, user_id, self_id, message_id, dedupe_key: message_id === null ? null : 'mid:' + group_id + ':' + message_id,
+    ...(message_id !== null && text && canRetainText(config, group_id) ? { text } : {}),
     occurred_at, local_month, local_date, local_hour: local_date * 100 + date.getUTCHours(),
     primary_type, type_mask, card_kind, text_chars: Array.from(text.trim()).length,
     segment_count: segments.length, ...counts, group_name: str(e.group_name),

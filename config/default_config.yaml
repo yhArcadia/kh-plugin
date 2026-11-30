@@ -171,3 +171,8 @@ notifyRules:
 messageStatsEnabled: true
 messageStatsRetentionDays: 730
 messageStatsExcludeGroups: []
+messageStatsRetainText: false
+messageStatsTextGroups: []  # 开启正文后，留空表示全部采集群
+messageStatsTextRetentionDays: 90
+messageStatsTextPerUser: 2000
+messageStatsOthersDetail: admin

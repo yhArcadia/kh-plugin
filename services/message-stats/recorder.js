@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-11-30 19:22:03
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-11-30 19:34:28
+ * @LastEditTime: 2026-11-30 20:23:27
  * @FilePath: /kh-plugin/services/message-stats/recorder.js
  * @Description: 消息统计
  * 
@@ -28,10 +28,11 @@ function remainingBytes(dir) {
 }
 
 export class MessageRecorder {
-  constructor({ filename, config, isGroupAllowed, notify, log, info = () => {}, driver = loadDriver, diskSpace = remainingBytes }) {
+  constructor({ filename, config, isGroupAllowed, notify, log, info = () => { }, driver = loadDriver, diskSpace = remainingBytes }) {
     Object.assign(this, { filename, config, isGroupAllowed, notify, log, info, driver, diskSpace });
     this.dir = path.dirname(filename);
     this.queue = [];
+    this.pendingRecalls = new Set();
     this.totals = { inserted: 0, duplicates: 0, missingId: 0, dropped: 0 };
     this.lastCommit = null;
     this.phase = '等待初始化';
@@ -92,6 +93,7 @@ export class MessageRecorder {
       // 即使没有积压，也用一个真实的短写事务验证写锁和提交路径。
       const recovered = this.phase === '已暂停';
       if (recovered) this.store.probeWrite();
+      this.flushRecalls();
       this.phase = '就绪';
       this.flush();
       if (this.phase === '就绪') {
@@ -128,6 +130,24 @@ export class MessageRecorder {
     }, 60000).unref();
   }
 
+  recall(event) {
+    if (this.closed || this.phase === '驱动不可用' || !event?.group_id || event.message_id == null) return;
+    if (!this.store && !this.queue.length && !fs.existsSync(this.filename)) return;
+    const key = 'mid:' + event.group_id + ':' + event.message_id;
+    for (const row of this.queue) if (row.dedupe_key === key) delete row.text;
+    if (!this.config.messageStatsRetainText && !this.store && !fs.existsSync(this.filename)) return;
+    this.pendingRecalls.add(key);
+    if (!this.store) { this.start(); return; }
+    try { this.flushRecalls(); } catch (err) { this.fail(err); }
+  }
+
+  flushRecalls() {
+    for (const key of this.pendingRecalls) {
+      this.store.forget(key);
+      this.pendingRecalls.delete(key);
+    }
+  }
+
   record(event) {
     if (this.closed || this.phase === '驱动不可用') return;
     const row = normalizeGroupMessage(event, this.config, this.isGroupAllowed);
@@ -160,7 +180,7 @@ export class MessageRecorder {
 
   commitRows(rows) {
     const firstInsert = this.totals.inserted === 0;
-    const result = this.store.write(rows);
+    const result = this.store.write(rows, this.config);
     this.queue.splice(0, rows.length);
     this.overflow = false;
     for (const key of ['inserted', 'duplicates', 'missingId']) this.totals[key] += result[key];
@@ -206,7 +226,7 @@ export class MessageRecorder {
     try {
       if (this.phase === '就绪' && this.store && this.config.messageStatsRetentionDays > 0) {
         const cutoff = Math.floor(Date.now() / 1000) - this.config.messageStatsRetentionDays * 86400;
-        if (this.store.prune(cutoff) === 5000) {
+        if (this.store.prune(cutoff) === 5000 || this.store.pruneText(Math.floor(Date.now() / 1000), this.config)) {
           this.cleanupTimer = setTimeout(() => this.clean(), 50).unref();
           return;
         }
@@ -237,6 +257,9 @@ export class MessageRecorder {
     for (const timer of [this.cleanupTimer, this.flushTimer, this.retryTimer]) clearTimeout(timer);
     while (this.phase === '就绪' && this.queue.length) this.flush();
     if (this.queue.length) this.log('发言统计退出时仍有 ' + this.queue.length + ' 条未提交');
+    if (this.store && this.pendingRecalls.size) {
+      try { this.flushRecalls(); } catch (err) { this.log('发言统计退出时仍有撤回删除待处理：' + this.pendingRecalls.size, err); }
+    }
     try { this.store?.close(); } catch (err) { this.log('发言统计关闭失败', err); }
     this.info('发言统计停止采集 | ' + this.status().replaceAll('\n', ' | '));
   }

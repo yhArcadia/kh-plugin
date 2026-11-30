@@ -9,14 +9,15 @@
  * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
  */
 
+import { canRetainText } from './event.js';
 import { MessageRecorder } from './recorder.js';
 import { Worker } from 'node:worker_threads';
 
 const key = Symbol.for('kh-plugin.message-stats.listener');
 
-function readSummary(filename) {
+export function readStats(filename, query) {
   return new Promise((resolve, reject) => {
-    const worker = new Worker(new URL('./summary-worker.js', import.meta.url), { workerData: { filename } });
+    const worker = new Worker(new URL('./summary-worker.js', import.meta.url), { workerData: { filename, query } });
     worker.once('message', resolve);
     worker.once('error', reject);
     worker.once('exit', code => reject(new Error('统计读取线程退出：' + code)));
@@ -32,13 +33,14 @@ export async function messageStatsStatus(gid) {
     const { config, isGroupAllowed } = recorder;
     const allowed = config.messageStatsEnabled && isGroupAllowed(gid, config) &&
       !config.messageStatsExcludeGroups.includes(Number(gid));
-    lines.push('本群采集配置：' + (allowed ? '开启' : '关闭'));
+    lines.push('本群采集配置：' + (allowed ? '开启' : '关闭') + ' · 正文' +
+      (allowed && canRetainText(config, Number(gid)) ? '开启' : '关闭'));
   }
   if (recorder.phase === '就绪') {
     try {
-      pendingSummary ??= readSummary(recorder.filename).finally(() => { pendingSummary = null; });
-      const { total, recent, earliest, size, wal } = await pendingSummary;
-      lines.push('库内 ' + total + ' 条 · 近 7 天 ' + recent + ' 条',
+      pendingSummary ??= readStats(recorder.filename).finally(() => { pendingSummary = null; });
+      const { total, recent, earliest, size, wal, texts } = await pendingSummary;
+      lines.push('库内 ' + total + ' 条 · 近 7 天 ' + recent + ' 条 · 正文 ' + texts + ' 条',
         '主库 ' + (size / 1048576).toFixed(2) + ' MiB · WAL ' + (wal / 1048576).toFixed(2) + ' MiB');
       if (earliest != null) lines.push('最早记录：' + new Date(earliest * 1000).toLocaleString('zh-CN'));
     } catch (err) {
@@ -71,6 +73,7 @@ export function registerMessageStats(bot, options) {
     catch (err) { options.log('发言事件格式异常，已跳过', err); }
   };
   bot.on('message.group', record);
+  bot.on('notice.group.recall', event => recorder.recall(event));
   if (bot.stat?.online === 2) start();
   else bot.once('online', start);
 

@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-08-12 18:26:02
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-10-04 15:38:31
+ * @LastEditTime: 2026-11-30 20:20:37
  * @FilePath: /kh-plugin/components/config.js
  * @Description: 配置文件管理
  * 
@@ -64,6 +64,11 @@ export const defaultConfig = Object.freeze({
   messageStatsEnabled: true,
   messageStatsRetentionDays: 730,
   messageStatsExcludeGroups: [],
+  messageStatsRetainText: false,
+  messageStatsTextGroups: [],
+  messageStatsTextRetentionDays: 90,
+  messageStatsTextPerUser: 2000,
+  messageStatsOthersDetail: 'admin',
   linkedGroups: [],
   maxSaveLength: 100,
   maxRenderLength: 10,
@@ -131,12 +136,25 @@ function normalizeStatsConfig(config) {
   if (!Number.isSafeInteger(messageStatsRetentionDays) || messageStatsRetentionDays < 1) {
     throw new Error('messageStatsRetentionDays 必须为正整数');
   }
+  const { messageStatsRetainText, messageStatsTextGroups, messageStatsTextRetentionDays, messageStatsTextPerUser, messageStatsOthersDetail } = config;
+  if (typeof messageStatsRetainText !== 'boolean') throw new Error('messageStatsRetainText 必须为布尔值');
+  for (const [name, value] of Object.entries({ messageStatsTextRetentionDays, messageStatsTextPerUser })) {
+    if (!Number.isSafeInteger(value) || value < 1) throw new Error(name + ' 必须为正整数');
+  }
+  if (!['off', 'admin', 'master'].includes(messageStatsOthersDetail)) throw new Error('无效的他人统计查询权限');
+  if (!Array.isArray(messageStatsTextGroups) || messageStatsTextGroups.some(id =>
+    !/^\d+$/.test(String(id)) || !Number.isSafeInteger(Number(id)) || Number(id) <= 0)) {
+    throw new Error('messageStatsTextGroups 必须为有效群号数组');
+  }
   if (!Array.isArray(messageStatsExcludeGroups) || messageStatsExcludeGroups.some(id =>
     !/^\d+$/.test(String(id)) || !Number.isSafeInteger(Number(id)) || Number(id) <= 0)) {
     throw new Error('messageStatsExcludeGroups 必须为有效群号数组');
   }
-  return { messageStatsEnabled, messageStatsRetentionDays,
-    messageStatsExcludeGroups: [...new Set(messageStatsExcludeGroups.map(Number))] };
+  return {
+    messageStatsEnabled, messageStatsRetentionDays, messageStatsRetainText, messageStatsTextRetentionDays,
+    messageStatsTextPerUser, messageStatsOthersDetail, messageStatsTextGroups: [...new Set(messageStatsTextGroups.map(Number))],
+    messageStatsExcludeGroups: [...new Set(messageStatsExcludeGroups.map(Number))]
+  };
 }
 
 function normalize(raw = {}, fallbacks = defaultConfig) {
@@ -205,8 +223,13 @@ export function loadUserConfig() {
     return { ...effective, ...previousStatsConfig };
   } catch (err) {
     console.warn('[kh-plugin] 发言统计配置无效：' + err.message);
-    return { ...effective, ...(previousStatsConfig ?? { messageStatsEnabled: false,
-      messageStatsRetentionDays: null, messageStatsExcludeGroups: [] }), messageStatsConfigError: err.message };
+    return {
+      ...effective, ...(previousStatsConfig ?? {
+        messageStatsEnabled: false,
+        messageStatsRetentionDays: null, messageStatsExcludeGroups: [], messageStatsRetainText: false,
+        messageStatsTextGroups: [], messageStatsTextRetentionDays: null, messageStatsTextPerUser: null, messageStatsOthersDetail: 'off'
+      }), messageStatsConfigError: err.message
+    };
   }
 }
 

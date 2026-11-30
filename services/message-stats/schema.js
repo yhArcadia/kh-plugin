@@ -72,3 +72,12 @@ CREATE INDEX IF NOT EXISTS idx_messages_hour  ON messages(group_id, local_hour);
 CREATE INDEX IF NOT EXISTS idx_messages_month ON messages(group_id, local_month);
 CREATE INDEX IF NOT EXISTS idx_messages_time ON messages(occurred_at);
 `;
+
+export const textSchema = `
+CREATE TABLE message_texts (
+  message_row_id INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+  group_id INTEGER NOT NULL, user_id INTEGER NOT NULL, occurred_at INTEGER NOT NULL, text TEXT NOT NULL
+);
+CREATE INDEX idx_texts_member_time ON message_texts(group_id, user_id, occurred_at, message_row_id);
+CREATE INDEX idx_texts_time ON message_texts(occurred_at);
+`;
