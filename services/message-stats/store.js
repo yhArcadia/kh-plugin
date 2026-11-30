@@ -63,7 +63,12 @@ export function openStore(DatabaseSync, filename) {
     const member = snapshotStatement(db, 'group_members', ['group_id', 'user_id'],
       ['latest_nickname', 'latest_card', 'latest_title', 'latest_role']);
     const prune = db.prepare('DELETE FROM messages WHERE id IN (SELECT id FROM messages WHERE occurred_at < ? ORDER BY occurred_at LIMIT 5000)');
-    const saveText = db.prepare('INSERT INTO message_texts VALUES (?, ?, ?, ?, ?)');
+    db.exec('CREATE TABLE IF NOT EXISTS recalled_messages (dedupe_key TEXT PRIMARY KEY) WITHOUT ROWID');
+    const rememberRecall = db.prepare('INSERT INTO recalled_messages VALUES (?) ON CONFLICT DO NOTHING');
+    const existingMessage = db.prepare('SELECT id FROM messages WHERE dedupe_key=? AND user_id=? AND occurred_at=?');
+    const saveText = db.prepare(`INSERT INTO message_texts
+      SELECT ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM recalled_messages WHERE dedupe_key=?)
+      ON CONFLICT(message_row_id) DO NOTHING`);
     const forgetText = db.prepare('DELETE FROM message_texts WHERE message_row_id=(SELECT id FROM messages WHERE dedupe_key=?)');
     const expireText = db.prepare('DELETE FROM message_texts WHERE message_row_id IN (SELECT message_row_id FROM message_texts WHERE occurred_at < ? ORDER BY occurred_at LIMIT 5000)');
     const trimMember = db.prepare(`DELETE FROM message_texts WHERE message_row_id IN (
@@ -85,7 +90,7 @@ export function openStore(DatabaseSync, filename) {
     const finish = db.prepare('DELETE FROM manual_backfill WHERE group_id=? AND self_id=? AND days=?');
     let cursor = [0, 0];
     return {
-      forget(key) { forgetText.run(key); },
+      forget(key) { transaction(db, () => { rememberRecall.run(key); forgetText.run(key); }); },
       pruneText(now, config) {
         if (!config.messageStatsTextRetentionDays || !config.messageStatsTextPerUser) return false;
         if (expireText.run(now - config.messageStatsTextRetentionDays * 86400).changes === 5000) return true;
@@ -114,20 +119,27 @@ export function openStore(DatabaseSync, filename) {
         });
         return resume;
       },
+      resetTextHistory(gid) {
+        db.prepare("DELETE FROM manual_backfill WHERE group_id=? AND (days=-3 OR days LIKE 'text:%')").run(gid);
+      },
       historyProgress(gid, self, days) { return progress.get(gid, self, days); },
       write(rows, config, page) {
         return transaction(db, () => {
           let inserted = 0;
           let missingId = 0;
+          let textsWritten = 0;
           const now = Math.floor(Date.now() / 1000);
           for (const row of rows) {
             const result = insert.run(...columns.map(key => key === 'created_at' ? now : row[key]));
-            if (!result.changes) continue;
             const { group_id, user_id, occurred_at: at } = row;
             if (row.text && canRetainText(config, group_id) && at >= now - config.messageStatsTextRetentionDays * 86400) {
-              saveText.run(result.lastInsertRowid, group_id, user_id, at, row.text);
-              trimMember.run(group_id, user_id, 5000, config.messageStatsTextPerUser);
+              const rowId = result.changes ? result.lastInsertRowid : existingMessage.get(row.dedupe_key, user_id, at)?.id;
+              if (rowId && saveText.run(rowId, group_id, user_id, at, row.text, row.dedupe_key).changes) {
+                trimMember.run(group_id, user_id, 5000, config.messageStatsTextPerUser);
+                textsWritten++;
+              }
             }
+            if (!result.changes) continue;
             group.run(group_id, row.group_name, at, at);
             user.run(user_id, row.nickname, at, at);
             member.run(group_id, user_id, row.nickname, row.card, row.title, row.role, at, at);
@@ -135,10 +147,10 @@ export function openStore(DatabaseSync, filename) {
             if (row.message_id === null) missingId++;
           }
           if (page) {
-            if (page.done && page.key[2] > 0) finish.run(...page.key);
+            if (page.done && !page.automatic) finish.run(...page.key);
             else checkpoint.run(...page.key, page.lower, page.upper, page.seq);
           }
-          return { inserted, missingId, duplicates: rows.length - inserted };
+          return { inserted, missingId, duplicates: rows.length - inserted, ...(page ? { textsWritten } : {}) };
         });
       },
       prune(cutoff) { return prune.run(cutoff).changes; },

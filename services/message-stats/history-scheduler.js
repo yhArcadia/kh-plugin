@@ -10,6 +10,7 @@
  */
 
 import { setTimeout as delay } from 'node:timers/promises';
+import { canRetainText } from './event.js';
 import { backfillGroup } from './backfill.js';
 
 export function scheduleBackfill(bot, recorder) {
@@ -23,6 +24,7 @@ export function scheduleBackfill(bot, recorder) {
     const online = bot.gl || new Map();
     const now = Math.floor(Date.now() / 1000);
     for (const { group_id } of recorder.store.knownHistoryGroups()) {
+      if (!canRetainText(config, group_id)) recorder.store.resetTextHistory(group_id);
       if (!online.has(group_id)) recorder.store.observeGroup(group_id, permitted(group_id), now);
     }
     for (const [id, entry] of online) {
@@ -55,7 +57,7 @@ export function scheduleBackfill(bot, recorder) {
         const kind = !state.deep && (state.gap || state.pages % 5 === 0) ? -2 : -1;
         try {
           const gap = recorder.store.historyProgress(gid, self, -1);
-          const deep = recorder.store.historyProgress(gid, self, -2);
+          const deep = recorder.store.historyProgress(gid, self, canRetainText(config, gid) ? -3 : -2);
           const since = kind === -1 ? (gap?.upper_at ?? deep?.upper_at ?? Math.floor(Date.now() / 1000)) - 300 : undefined;
           const group = bot[self]?.pickGroup(gid) ?? bot.pickGroup(gid);
           const done = await backfillGroup(recorder, group, gid, self, config.messageStatsRetentionDays, delay,
@@ -75,7 +77,7 @@ export function scheduleBackfill(bot, recorder) {
     } catch (err) { recorder.log('自动发言补录中断', err); }
     finally { active = false; }
   }
-  const boot = setTimeout(() => { booted = true; observe(); void round(); }, 300000).unref();
+  const boot = setTimeout(() => { booted = true; observe(); void round(); }, 120_000).unref();
   const timer = setInterval(round, 1800000).unref();
   const changed = () => { observe(); void round(); };
   bot.on('connect', round);
