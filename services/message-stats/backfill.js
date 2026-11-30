@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-11-30 20:40:36
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-11-30 22:01:31
+ * @LastEditTime: 2026-11-30 22:07:53
  * @FilePath: /kh-plugin/services/message-stats/backfill.js
  * @Description: 
  * 
@@ -49,7 +49,7 @@ export async function backfillGroup(recorder, group, gid, self, days, pause = wa
     let seq = match ? Number(match[1]) : undefined;
     let before = match ? sequence(match[2]) : Infinity;
     let inserted = 0, skipped = 0, textsWritten = 0;
-    if (!task || !pending) recorder.info('发言补录开始：群 ' + gid + '，回溯 ' + days + ' 天，游标 ' + (seq ?? '首页'));
+    if (!task || !pending) recorder.info('发言补录开始：群 ' + getGroupName(gid) + '(' + gid + ')' + '，回溯 ' + days + ' 天，游标 ' + (seq ?? '首页'));
     const deadline = Date.now() + 20 * 60000;
     for (let page = 1; page <= (task ? 1 : 200) && Date.now() < deadline; page++) {
       if (!allowed()) throw new Error('采集状态已改变');

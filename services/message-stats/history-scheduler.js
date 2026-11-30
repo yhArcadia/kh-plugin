@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-11-30 20:40:36
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-11-30 21:43:37
+ * @LastEditTime: 2026-11-30 22:07:01
  * @FilePath: /kh-plugin/services/message-stats/history-scheduler.js
  * @Description: 发言补录采集范围更新
  * 
@@ -12,6 +12,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { canRetainText } from './event.js';
 import { backfillGroup } from './backfill.js';
+import { getGroupName } from '../../utils/group-name.js';
 
 export function scheduleBackfill(bot, recorder, pause = delay) {
   let active = false, stopped = false, booted = false, offset = 0;
@@ -68,7 +69,7 @@ export function scheduleBackfill(bot, recorder, pause = delay) {
           state.errors = 0;
         } catch (err) {
           state.errors++;
-          recorder.log('群 ' + gid + ' 自动补录未完成：' + err.message);
+          recorder.log('群 ' + getGroupName(gid) + '(' + gid + ')' + ' 自动补录未完成：' + err.message);
         }
         pages++;
         state.pages++;
