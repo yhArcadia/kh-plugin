@@ -1,0 +1,74 @@
+/*
+ * @Author: 渔火Arcadia  https://github.com/yhArcadia
+ * @Date: 2026-11-30 19:22:03
+ * @LastEditors: 渔火Arcadia
+ * @LastEditTime: 2026-11-30 19:35:10
+ * @FilePath: /kh-plugin/services/message-stats/schema.js
+ * @Description: 消息统计数据库表结构
+ * 
+ * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
+ */
+
+export const initialSchema = `
+CREATE TABLE IF NOT EXISTS groups (
+  group_id INTEGER PRIMARY KEY,
+  group_name TEXT,
+  first_seen_at INTEGER NOT NULL,
+  last_seen_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS users (
+  user_id INTEGER PRIMARY KEY,
+  latest_nickname TEXT,
+  first_seen_at INTEGER NOT NULL,
+  last_seen_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS group_members (
+  group_id INTEGER NOT NULL,
+  user_id INTEGER NOT NULL,
+  latest_nickname TEXT,
+  latest_card TEXT,
+  latest_title TEXT,
+  latest_role TEXT,
+  first_seen_at INTEGER NOT NULL,
+  last_seen_at INTEGER NOT NULL,
+  PRIMARY KEY (group_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  dedupe_key TEXT,
+  message_id TEXT,
+  group_id INTEGER NOT NULL,
+  user_id  INTEGER NOT NULL,
+  self_id  INTEGER,
+  occurred_at INTEGER NOT NULL,
+  local_hour  INTEGER NOT NULL,
+  local_date  INTEGER NOT NULL,
+  local_month INTEGER NOT NULL,
+  message_type TEXT NOT NULL DEFAULT 'group',
+  primary_type TEXT NOT NULL,
+  type_mask    INTEGER NOT NULL DEFAULT 0,
+  card_kind    TEXT,
+  segment_count      INTEGER NOT NULL DEFAULT 0,
+  text_chars         INTEGER NOT NULL DEFAULT 0,
+  text_segment_count INTEGER NOT NULL DEFAULT 0,
+  image_count   INTEGER NOT NULL DEFAULT 0,
+  face_count    INTEGER NOT NULL DEFAULT 0,
+  emoji_count   INTEGER NOT NULL DEFAULT 0,
+  at_count      INTEGER NOT NULL DEFAULT 0,
+  reply_count   INTEGER NOT NULL DEFAULT 0,
+  video_count   INTEGER NOT NULL DEFAULT 0,
+  audio_count   INTEGER NOT NULL DEFAULT 0,
+  file_count    INTEGER NOT NULL DEFAULT 0,
+  json_count    INTEGER NOT NULL DEFAULT 0,
+  xml_count     INTEGER NOT NULL DEFAULT 0,
+  forward_count INTEGER NOT NULL DEFAULT 0,
+  other_count   INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_messages_dedupe ON messages(dedupe_key);
+CREATE INDEX IF NOT EXISTS idx_messages_user_time ON messages(group_id, user_id, occurred_at);
+CREATE INDEX IF NOT EXISTS idx_messages_group_time ON messages(group_id, occurred_at);
+CREATE INDEX IF NOT EXISTS idx_messages_hour  ON messages(group_id, local_hour);
+CREATE INDEX IF NOT EXISTS idx_messages_month ON messages(group_id, local_month);
+CREATE INDEX IF NOT EXISTS idx_messages_time ON messages(occurred_at);
+`;

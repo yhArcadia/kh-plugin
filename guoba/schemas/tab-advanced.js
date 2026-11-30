@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-09-01 19:25:44
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-10-04 15:39:37
+ * @LastEditTime: 2026-11-30 19:31:49
  * @FilePath: /kh-plugin/guoba/schemas/tab-advanced.js
  * @Description: 进阶配置页面
  * 
@@ -12,6 +12,13 @@ import labels from './labels.js';
 
 export default [
   { component: 'SOFT_GROUP_BEGIN', label: '进阶配置' },
+  { component: 'Divider', label: '发言统计' },
+  { field: 'messageStatsEnabled', label: '采集群发言指标', component: 'Switch',
+    bottomHelpMessage: '需要 Node 22.13 或更高版本' },
+  { field: 'messageStatsRetentionDays', label: '指标保留天数', component: 'InputNumber',
+    componentProps: { min: 1, precision: 0 } },
+  { field: 'messageStatsExcludeGroups', label: '排除统计的群', component: 'GSelectGroup',
+    bottomHelpMessage: '这些群仍会按原有规则记录身份变化。' },
 
 
   { component: 'Divider', label: '定时更新群员信息' },

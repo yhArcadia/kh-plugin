@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-08-06 19:58:55
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-10-04 17:23:44
+ * @LastEditTime: 2026-11-30 19:28:39
  * @FilePath: /kh-plugin/README.md
  * @Description: 
  * 
@@ -92,6 +92,16 @@ pnpm install --filter kh-plugin
 </details>
 也可以手动编辑`kh-plugin/config/config.yaml`，请确保格式合法。
 
+
+
+
+## 一些额外说明
+
+### 群发言统计
+
+发言统计需要支持内置 `node:sqlite` 的 Node.js，最低正式支持 22.13。旧环境会自动关闭此功能。部分版本首次加载 SQLite 会输出 `ExperimentalWarning`。
+
+隐私角度考量，消息正文不做保存。
 
 
 

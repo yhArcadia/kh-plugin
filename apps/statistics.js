@@ -16,6 +16,7 @@ import { encodeSafeUid, decodeSafeUid, decodeRedisUid } from '../utils/uid-encod
 import { scanKeys } from '../components/storage.js';
 import { config } from '../components/runtime.js';
 import { isDivingGroup } from '../utils/group-policy.js';
+import { messageStatsStatus } from '../services/message-stats/listener.js';
 import { log } from '../utils/logger.js';
 import { acquireOperationLock, startLockRenewer } from '../components/operation-lock.js';
 import { collectKhHtmlCacheStats, cleanKhHtmlCache } from '../services/html-cache.js';
@@ -224,6 +225,7 @@ export class KhStatistics extends plugin {
                 msg += '  发送 #kh清理缓存 来清除\n';
             }
 
+            msg += '\n' + await messageStatsStatus(e.group_id) + '\n';
             const forwardMsg = await (e.isGroup
                 ? e.group.makeForwardMsg([{
                     message: msg,

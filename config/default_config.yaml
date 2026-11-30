@@ -163,3 +163,11 @@ notifyRules:
   #     title: false
   #     card: false
   #     role: false
+
+
+
+
+# 【群发言统计】
+messageStatsEnabled: true
+messageStatsRetentionDays: 730
+messageStatsExcludeGroups: []

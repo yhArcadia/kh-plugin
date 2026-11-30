@@ -61,6 +61,9 @@ function normalizeNotifyRules(value) {
 
 /** 正常运行时 default_config.yaml 是用户配置默认值的唯一来源。 */
 export const defaultConfig = Object.freeze({
+  messageStatsEnabled: true,
+  messageStatsRetentionDays: 730,
+  messageStatsExcludeGroups: [],
   linkedGroups: [],
   maxSaveLength: 100,
   maxRenderLength: 10,
@@ -120,11 +123,28 @@ function normalizeLinkedGroups(value) {
     .filter(group => group.length > 0);
 }
 
+let previousStatsConfig;
+
+function normalizeStatsConfig(config) {
+  const { messageStatsEnabled, messageStatsRetentionDays, messageStatsExcludeGroups } = config;
+  if (typeof messageStatsEnabled !== 'boolean') throw new Error('messageStatsEnabled 必须为布尔值');
+  if (!Number.isSafeInteger(messageStatsRetentionDays) || messageStatsRetentionDays < 1) {
+    throw new Error('messageStatsRetentionDays 必须为正整数');
+  }
+  if (!Array.isArray(messageStatsExcludeGroups) || messageStatsExcludeGroups.some(id =>
+    !/^\d+$/.test(String(id)) || !Number.isSafeInteger(Number(id)) || Number(id) <= 0)) {
+    throw new Error('messageStatsExcludeGroups 必须为有效群号数组');
+  }
+  return { messageStatsEnabled, messageStatsRetentionDays,
+    messageStatsExcludeGroups: [...new Set(messageStatsExcludeGroups.map(Number))] };
+}
+
 function normalize(raw = {}, fallbacks = defaultConfig) {
   const out = {};
   for (const field of configFields) {
     const fallback = fallbacks[field] ?? defaultConfig[field];
     let value = raw[field] ?? fallback;
+    if (field.startsWith('messageStats') && raw[field] === null) value = null;
     if (numericFields.has(field)) {
       value = Math.max(0, Math.floor(Number(value) || 0));
       if (field === 'maxSaveLength') value = Math.max(1, value);
@@ -179,7 +199,15 @@ export function loadUserOverrides() {
 
 export function loadUserConfig() {
   const base = loadDefaultConfig();
-  return normalize({ ...base, ...loadUserOverrides() }, base);
+  const effective = normalize({ ...base, ...loadUserOverrides() }, base);
+  try {
+    previousStatsConfig = normalizeStatsConfig(effective);
+    return { ...effective, ...previousStatsConfig };
+  } catch (err) {
+    console.warn('[kh-plugin] 发言统计配置无效：' + err.message);
+    return { ...effective, ...(previousStatsConfig ?? { messageStatsEnabled: false,
+      messageStatsRetentionDays: null, messageStatsExcludeGroups: [] }), messageStatsConfigError: err.message };
+  }
 }
 
 export function loadConfig() { return { ...systemConfig, ...loadUserConfig() }; }
@@ -232,6 +260,7 @@ export function saveConfig(input = {}) {
     };
   }
   const effective = normalize({ ...base, ...previous, ...safeInput }, base);
+  Object.assign(effective, normalizeStatsConfig(effective));
   const overrides = Object.fromEntries(configFields
     .filter(field => !equalValue(effective[field], base[field]))
     .map(field => [field, effective[field]]));
