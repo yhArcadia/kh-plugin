@@ -28,8 +28,8 @@ function remainingBytes(dir) {
 }
 
 export class MessageRecorder {
-  constructor({ filename, config, isGroupAllowed, notify, log, driver = loadDriver, diskSpace = remainingBytes }) {
-    Object.assign(this, { filename, config, isGroupAllowed, notify, log, driver, diskSpace });
+  constructor({ filename, config, isGroupAllowed, notify, log, info = () => {}, driver = loadDriver, diskSpace = remainingBytes }) {
+    Object.assign(this, { filename, config, isGroupAllowed, notify, log, info, driver, diskSpace });
     this.dir = path.dirname(filename);
     this.queue = [];
     this.totals = { inserted: 0, duplicates: 0, missingId: 0, dropped: 0 };
@@ -47,6 +47,8 @@ export class MessageRecorder {
 
   async initialize() {
     try {
+      this.info('发言统计初始化：采集' + (this.config.messageStatsEnabled ? '开启' : '关闭') +
+        '，保留 ' + this.config.messageStatsRetentionDays + ' 天，数据库 ' + this.filename);
       this.DatabaseSync = await this.driver();
       if (this.closed) return;
       if (!this.DatabaseSync) {
@@ -61,6 +63,14 @@ export class MessageRecorder {
       // 补做停机期间错过的清理，以后每天 05:00 再执行。
       this.clean();
       this.healthTimer = setInterval(() => this.checkHealth(), 6 * 3600_000).unref();
+      let previousInserted = this.totals.inserted;
+      this.reportTimer = setInterval(() => {
+        const added = this.totals.inserted - previousInserted;
+        previousInserted = this.totals.inserted;
+        if (this.config.messageStatsEnabled) {
+          this.info('发言统计近 60 秒新增 ' + added + ' 条 | ' + this.status().replaceAll('\n', ' | '));
+        }
+      }, 60_000).unref();
     } catch (err) {
       this.fail(err);
     }
@@ -75,7 +85,10 @@ export class MessageRecorder {
       }
       fs.mkdirSync(this.dir, { recursive: true });
       if (this.diskSpace(this.dir) < LOW_SPACE) throw new Error('数据分区可用空间低于 500 MiB');
-      this.store ??= openStore(this.DatabaseSync, this.filename);
+      if (!this.store) {
+        this.store = openStore(this.DatabaseSync, this.filename);
+        this.info('发言统计数据库已就绪');
+      }
       // 即使没有积压，也用一个真实的短写事务验证写锁和提交路径。
       const recovered = this.phase === '已暂停';
       if (recovered) this.store.probeWrite();
@@ -83,7 +96,10 @@ export class MessageRecorder {
       this.flush();
       if (this.phase === '就绪') {
         this.reason = '';
-        if (recovered) this.notify('发言统计已恢复');
+        if (recovered) {
+          this.info('发言统计已恢复');
+          this.notify('发言统计已恢复');
+        }
       }
       if (!this.sizeWarned && fs.statSync(this.filename).size > 2 * 1024 ** 3) {
         this.sizeWarned = true;
@@ -143,11 +159,13 @@ export class MessageRecorder {
   }
 
   commitRows(rows) {
+    const firstInsert = this.totals.inserted === 0;
     const result = this.store.write(rows);
     this.queue.splice(0, rows.length);
     this.overflow = false;
     for (const key of ['inserted', 'duplicates', 'missingId']) this.totals[key] += result[key];
     this.lastCommit = Date.now();
+    if (firstInsert && result.inserted > 0) this.info('发言统计本次启动首次入库成功，本批新增 ' + result.inserted + ' 条');
   }
 
   flush() {
@@ -215,9 +233,11 @@ export class MessageRecorder {
     if (this.closed) return;
     this.closed = true;
     clearInterval(this.healthTimer);
+    clearInterval(this.reportTimer);
     for (const timer of [this.cleanupTimer, this.flushTimer, this.retryTimer]) clearTimeout(timer);
     while (this.phase === '就绪' && this.queue.length) this.flush();
     if (this.queue.length) this.log('发言统计退出时仍有 ' + this.queue.length + ' 条未提交');
     try { this.store?.close(); } catch (err) { this.log('发言统计关闭失败', err); }
+    this.info('发言统计停止采集 | ' + this.status().replaceAll('\n', ' | '));
   }
 }

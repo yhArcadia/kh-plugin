@@ -49,7 +49,7 @@ export class Monitor extends BaseApp {
             return;
         }
         registerMessageStats(bot, {
-            filename: statsDbPath, config, isGroupAllowed, log: log.w,
+            filename: statsDbPath, config, isGroupAllowed, log: log.w, info: log.i,
             notify(message) {
                 Promise.resolve().then(() => bot.sendMasterMsg?.('[kh-plugin] ' + message))
                     .catch(err => log.w('发言统计状态通知失败', err));
