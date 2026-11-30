@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-11-30 20:40:36
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-11-30 21:43:23
+ * @LastEditTime: 2026-11-30 22:01:31
  * @FilePath: /kh-plugin/services/message-stats/backfill.js
  * @Description: 
  * 
@@ -11,6 +11,7 @@
 
 import { setTimeout as wait } from 'node:timers/promises';
 import { canRetainText, normalizeGroupMessage } from './event.js';
+import { getGroupName } from '../../utils/group-name.js';
 
 let running = false;
 
@@ -84,7 +85,7 @@ export async function backfillGroup(recorder, group, gid, self, days, pause = wa
       const result = recorder.store.write(rows, config, { key, lower, upper, seq: done ? null : 'v2:' + next + ':' + nextOrder, done, automatic: Boolean(task) });
       inserted += result.inserted;
       textsWritten += result.textsWritten;
-      if (done || (task ? task.page : page) % 10 === 0) recorder.info('群 ' + gid + ' 发言补录第 ' + (task?.page ?? page) + ' 页，新增指标 ' + inserted + ' 条，写入正文 ' + textsWritten + ' 条');
+      if (done || (task ? task.page : page) % 10 === 0) recorder.info('群 ' + getGroupName(gid) + '(' + gid + ')' + ' 发言补录第 ' + (task?.page ?? page) + ' 页，新增指标 ' + inserted + ' 条，写入正文 ' + textsWritten + ' 条');
       if (task) return done;
       if (done) return '本群可读取的历史已补至时间下界或接口末尾，本轮新增 ' + inserted + ' 条指标，写入正文 ' + textsWritten + ' 条，跳过无稳定 ID ' + skipped + ' 条';
       seq = next;
