@@ -18,12 +18,23 @@ const key = Symbol.for('kh-plugin.message-stats.listener');
 
 export function currentRecorder() { return globalThis[key]; }
 
-export function readStats(filename, query) {
+export function readStats(filename, query, timeoutMs = 30000) {
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL('./summary-worker.js', import.meta.url), { workerData: { filename, query } });
-    worker.once('message', resolve);
-    worker.once('error', reject);
-    worker.once('exit', code => reject(new Error('统计读取线程退出：' + code)));
+    let settled = false;
+    const finish = (fn, value) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      try { void worker.terminate(); } catch { }
+      fn(value);
+    };
+    const timer = timeoutMs > 0
+      ? setTimeout(() => finish(reject, new Error('统计读取超时')), timeoutMs).unref()
+      : null;
+    worker.once('message', value => finish(resolve, value));
+    worker.once('error', err => finish(reject, err));
+    worker.once('exit', code => finish(reject, new Error('统计读取线程退出：' + code)));
   });
 }
 

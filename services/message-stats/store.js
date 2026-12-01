@@ -77,6 +77,8 @@ export function openStore(DatabaseSync, filename) {
       ORDER BY occurred_at DESC, message_row_id DESC LIMIT ? OFFSET ?)`);
     const nextMember = db.prepare(`SELECT group_id,user_id FROM message_texts WHERE (group_id,user_id) > (?,?)
       ORDER BY group_id,user_id LIMIT 1`);
+    const clearText = db.prepare('DELETE FROM message_texts WHERE message_row_id IN (SELECT message_row_id FROM message_texts LIMIT ?)');
+    const countText = db.prepare('SELECT count(*) n FROM message_texts');
     db.exec(`CREATE TABLE IF NOT EXISTS manual_backfill (
       group_id INTEGER NOT NULL, self_id TEXT NOT NULL, days INTEGER NOT NULL,
       lower_at INTEGER NOT NULL, upper_at INTEGER NOT NULL, seq TEXT,
@@ -98,6 +100,8 @@ export function openStore(DatabaseSync, filename) {
     let cursor = [0, 0];
     return {
       forget(key) { transaction(db, () => { rememberRecall.run(key); forgetText.run(key); }); },
+      textCount() { return countText.get().n; },
+      clearTexts(limit = 5000) { return transaction(db, () => clearText.run(limit).changes); },
       pruneText(now, config) {
         if (!config.messageStatsTextRetentionDays || !config.messageStatsTextPerUser) return false;
         if (expireText.run(now - config.messageStatsTextRetentionDays * 86400).changes === 5000) return true;

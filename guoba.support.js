@@ -15,7 +15,7 @@ import configuration_schemas from './guoba/schemas/schema.js';
 import { isFulltextEnabled } from './services/message-stats/fulltext.js';
 import path from 'path';
 
-const textFields = new Set(['messageStatsTextGroups', 'messageStatsTextRetentionDays', 'messageStatsTextPerUser']);
+const textFields = new Set(['messageStatsRetainText', 'messageStatsTextGroups', 'messageStatsTextRetentionDays', 'messageStatsTextPerUser']);
 
 function visibleSchemas() {
   return isFulltextEnabled()

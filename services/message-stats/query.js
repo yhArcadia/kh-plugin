@@ -30,6 +30,7 @@ function dateRange(label, now) {
 
 export function parseQuery(e, config, now = Math.floor(Date.now() / 1000)) {
   const args = (e.msg || '').replace(/^#?(?:发言统计|kh发言)/i, '').trim().split(/\s+/).filter(Boolean);
+  if (String(e.at).toLowerCase() === 'all') throw new Error('@全体不能作为查询对象，请 @ 具体成员');
   let groupId = Number(e.group_id), userId = Number(e.at || e.user_id);
   let range = '30天', type, wholeGroup = false, explicitUser = Boolean(e.at);
   for (const arg of args) {

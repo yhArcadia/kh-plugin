@@ -41,6 +41,10 @@ export class MessageRecorder {
     this.busy = false;
     this.busyLogged = false;
     this.busyTimer = null;
+    this.purgeTimer = null;
+    this.purgeTotal = 0;
+    this.cleanupPending = false;
+    this.cleanupPendingTimer = null;
   }
 
   start() {
@@ -238,6 +242,19 @@ export class MessageRecorder {
     if (!this.closed && this.queue.length) this.scheduleFlush(true);
   }
 
+  startCleanup() {
+    if (this.closed || this.phase !== '就绪' || this.cleanupPending) return false;
+    this.cleanupPending = true;
+    clearTimeout(this.cleanupTimer);
+    this.cleanupTimer = null;
+    this.cleanupPendingTimer = setTimeout(() => {
+      this.cleanupPending = false;
+      this.cleanupPendingTimer = null;
+      this.clean();
+    }, 0).unref();
+    return true;
+  }
+
   scheduleCleanup() {
     const next = new Date();
     next.setHours(5, 0, 0, 0);
@@ -281,9 +298,36 @@ export class MessageRecorder {
     if (!this.closed) this.scheduleCleanup();
   }
 
+  purgeText() {
+    if (this.closed || this.phase !== '就绪' || !this.store) throw new Error('统计库未就绪');
+    if (this.busy) throw new Error('数据库忙，请稍后再试');
+    if (this.purgeTimer) return this.purgeTotal;
+    while (this.phase === '就绪' && this.queue.length && !this.busy) this.flush();
+    if (this.busy) throw new Error('数据库忙，请稍后再试');
+    if (this.phase !== '就绪') throw new Error('写入暂停，请查看 #kh统计');
+    this.purgeTotal = 0;
+    const run = () => {
+      if (this.closed) { this.purgeTimer = null; return; }
+      try {
+        const n = this.store.clearTexts(5000);
+        this.purgeTotal += n;
+        if (n === 5000) this.purgeTimer = setTimeout(run, 50).unref();
+        else {
+          this.purgeTimer = null;
+          this.info('发言统计正文已清空，共删除 ' + this.purgeTotal + ' 条');
+        }
+      } catch (err) {
+        this.purgeTimer = null;
+        this.fail(err);
+      }
+    };
+    run();
+    return this.purgeTotal;
+  }
+
   status() {
     const state = (this.config.messageStatsEnabled ? this.phase : '采集已关闭（' + this.phase + '）') +
-      (this.busy ? ' · 数据库忙，等待重试' : '');
+      (this.busy ? ' · 数据库忙，等待重试' : '') + (this.purgeTimer ? ' · 正文清空中' : '');
     const { inserted, missingId, duplicates, dropped } = this.totals;
     const last = this.lastCommit ? new Date(this.lastCommit).toLocaleString('zh-CN') : '暂无';
     const reason = this.reason || this.config.messageStatsConfigError;
@@ -298,7 +342,7 @@ export class MessageRecorder {
     this.closed = true;
     clearInterval(this.healthTimer);
     clearInterval(this.reportTimer);
-    for (const timer of [this.cleanupTimer, this.flushTimer, this.retryTimer, this.busyTimer]) clearTimeout(timer);
+    for (const timer of [this.cleanupTimer, this.flushTimer, this.retryTimer, this.busyTimer, this.purgeTimer, this.cleanupPendingTimer]) clearTimeout(timer);
     while (this.phase === '就绪' && this.queue.length && !this.busy) this.flush();
     if (this.queue.length) this.log('发言统计退出时仍有 ' + this.queue.length + ' 条未提交');
     if (this.store && this.pendingRecalls.size) {

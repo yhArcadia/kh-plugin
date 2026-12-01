@@ -44,7 +44,7 @@ function cardKind(type, data) {
 export function canRetainText(config, groupId) {
   if (!config?.messageStatsEnabled) return false;
   const groups = config.messageStatsTextGroups || [];
-  return isFulltextEnabled() &&
+  return isFulltextEnabled() && config.messageStatsRetainText === true &&
     (groups.length === 0 || groups.includes(groupId));
 }
 

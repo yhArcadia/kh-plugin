@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-11-30 20:13:11
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-01 18:20:09
+ * @LastEditTime: 2026-12-01 19:37:59
  * @FilePath: /kh-plugin/apps/message-stats.js
  * @Description: 
  * 
@@ -19,6 +19,7 @@ import { isDivingGroup, isGroupAllowed } from '../utils/group-policy.js';
 import { log } from '../utils/logger.js';
 import { parseQuery } from '../services/message-stats/query.js';
 import { backfillGroup } from '../services/message-stats/backfill.js';
+import { isFulltextEnabled } from '../services/message-stats/fulltext.js';
 import { currentRecorder, readStats } from '../services/message-stats/listener.js';
 
 function heatCalendar(request, bands) {
@@ -51,7 +52,7 @@ export class MessageStats extends plugin {
     super({
       name: 'kh插件-发言统计', dsc: '查询群成员发言概览', event: 'message', priority: 5000,
       rule: [{ reg: '^#?(?:发言统计|kh发言|发言热力图|群发言榜|发言趋势)', fnc: 'overview' }, { reg: '^#kh补录(?:\\s*\\d+天)?$', fnc: 'backfill' },
-        { reg: '^#kh(?:备份$|清理过期统计$|导出发言(?:\\s|$))', fnc: 'maintain' }]
+        { reg: '^#kh(?:备份$|清理过期统计$|清空正文(?:\\s*确认)?$|导出发言(?:\\s|$))', fnc: 'maintain' }]
     });
   }
 
@@ -61,11 +62,33 @@ export class MessageStats extends plugin {
     maintaining = true;
     try {
       const recorder = currentRecorder();
+      if (/^#kh清空正文/.test(e.msg)) {
+        if (!recorder || recorder.phase !== '就绪' || !recorder.store) throw Error('统计库未就绪');
+        if (recorder.purgeTimer) throw Error('已有正文清空任务在运行，请等它完成');
+        if (config.messageStatsEnabled && config.messageStatsRetainText === true && isFulltextEnabled())
+          throw Error('请先在锅巴关闭“保存消息正文”开关，再清空已存正文');
+        if (!/\s*确认$/.test(e.msg)) {
+          await e.reply('将清空全库已存正文（只删 message_texts，不动指标），并先生成统计库快照。\n确认请发送：#kh清空正文 确认');
+          return true;
+        }
+        const directory = path.join(pluginRoot, 'temp', 'stats-artifacts');
+        const before = recorder.store.textCount();
+        const { file } = await readStats(statsDbPath, { kind: 'snapshot', directory }, 0);
+        const deleted = recorder.purgeText();
+        const message = '已生成正文前快照：' + file +
+          '\n清理前正文 ' + before + ' 条；已开始清空，首批删除 ' + deleted + ' 条，剩余批次后台继续。' +
+          '\n快照不会自动删除，请自行清理。';
+        if (e.message_type === 'private') await e.reply(message);
+        else {
+          try { await e.bot.pickFriend(e.user_id).sendMsg(message); }
+          catch { await e.reply('正文前快照：' + file + '\n已开始清空，快照请自行清理'); }
+        }
+        return true;
+      }
       if (e.msg === '#kh清理过期统计') {
         if (!recorder || recorder.phase !== '就绪') throw Error('统计库未就绪');
-        clearTimeout(recorder.cleanupTimer);
-        recorder.clean();
-        await e.reply(recorder.phase === '就绪' ? '已执行过期清理，剩余批次将在后台继续' : '清理暂停，请查看 #kh统计');
+        if (!recorder.startCleanup()) throw Error('已有清理任务在运行');
+        await e.reply('已开始过期清理，剩余批次将在后台继续；可用 #kh统计 查看状态');
         return true;
       }
       const directory = path.join(pluginRoot,'temp','stats-artifacts');
@@ -81,7 +104,7 @@ export class MessageStats extends plugin {
         if (request.userId === null && config.messageStatsOthersDetail === 'off') throw Error('当前设置禁止导出他人的明细');
         job = {...request,kind:'export',format:match[1].toLowerCase(),directory};
       }
-      const { file } = await readStats(statsDbPath,job);
+      const { file } = await readStats(statsDbPath,job,0);
       let message = '已保存到服务器：'+file;
       if (job.kind === 'backup') {
         const usage = backupUsage(directory, path.basename(file));

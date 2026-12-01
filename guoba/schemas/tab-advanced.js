@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-09-01 19:25:44
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-11-30 21:42:12
+ * @LastEditTime: 2026-12-01 19:25:02
  * @FilePath: /kh-plugin/guoba/schemas/tab-advanced.js
  * @Description: 进阶配置页面
  * 
@@ -16,6 +16,10 @@ export default [
   {
     field: 'messageStatsEnabled', label: '采集群发言指标', component: 'Switch',
     bottomHelpMessage: '需要 Node 22.13 或更高版本'
+  },
+  {
+    field: 'messageStatsRetainText', label: '保存消息正文', component: 'Switch',
+    bottomHelpMessage: '仅在承诺文件有效时显示；关闭后停止新增正文。'
   },
   {
     field: 'messageStatsTextGroups', label: '保存正文的群', component: 'GSelectGroup',
@@ -43,7 +47,6 @@ export default [
   },
   {
     field: 'messageStatsExcludeGroups', label: '排除统计的群', component: 'GSelectGroup',
-    componentProps: { multiple: true },
     bottomHelpMessage: '这些群仍会按原有规则记录身份变化。'
   },
 

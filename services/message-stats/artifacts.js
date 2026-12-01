@@ -28,11 +28,16 @@ export function makeArtifact(db, filename, request) {
   const { directory, kind } = request;
   fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
   const stage = fs.mkdtempSync(path.join(directory, '.pending-'));
-  const extension = kind === 'backup' ? 'tar.gz' : request.format;
-  const name = (kind === 'backup' ? 'kh-backup-' : 'message-stats-') + randomUUID() + '.' + extension;
+  const extension = kind === 'backup' ? 'tar.gz' : kind === 'snapshot' ? 'sqlite' : request.format;
+  const name = (kind === 'backup' ? 'kh-backup-' : kind === 'snapshot' ? 'text-purge-' : 'message-stats-') + randomUUID() + '.' + extension;
   const partial = path.join(stage, name);
   try {
-    if (kind === 'backup') {
+    if (kind === 'snapshot') {
+      const disk = fs.statfsSync(directory);
+      const size = (fs.statSync(filename).size + (fs.statSync(filename + '-wal', { throwIfNoEntry: false })?.size || 0)) * 1.2;
+      if (disk.bavail * disk.bsize < size + 500 * 1024 ** 2) throw Error('正文快照空间不足，需要约 ' + Math.ceil(size / 1048576) + ' MiB');
+      db.prepare('VACUUM INTO ?').run(partial);
+    } else if (kind === 'backup') {
       const disk = fs.statfsSync(directory);
       const snapshot = (fs.statSync(filename).size + (fs.statSync(filename + '-wal', { throwIfNoEntry: false })?.size || 0)) * 1.1;
       const needed = Math.ceil((2 * snapshot + treeSize(request.headsDir) + fs.statSync(request.configFile).size) * 1.25);
