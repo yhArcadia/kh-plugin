@@ -9,6 +9,8 @@
  * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
  */
 
+import { isFulltextEnabled } from './fulltext.js';
+
 const types = {
   text: [1, 'text_segment_count'], image: [2, 'image_count'], face: [4, 'face_count'],
   mface: [8, 'emoji_count'], at: [16, 'at_count'], reply: [32, 'reply_count'],
@@ -40,8 +42,10 @@ function cardKind(type, data) {
 }
 
 export function canRetainText(config, groupId) {
-  return config.messageStatsEnabled && config.messageStatsRetainText === true &&
-    (config.messageStatsTextGroups.length === 0 || config.messageStatsTextGroups.includes(groupId));
+  if (!config?.messageStatsEnabled) return false;
+  const groups = config.messageStatsTextGroups || [];
+  return isFulltextEnabled() &&
+    (groups.length === 0 || groups.includes(groupId));
 }
 
 export function normalizeGroupMessage(e, config, isGroupAllowed) {

@@ -18,10 +18,6 @@ export default [
     bottomHelpMessage: '需要 Node 22.13 或更高版本'
   },
   {
-    field: 'messageStatsRetainText', label: '保存消息正文', component: 'Switch',
-    bottomHelpMessage: ''
-  },
-  {
     field: 'messageStatsTextGroups', label: '保存正文的群', component: 'GSelectGroup',
     componentProps: { multiple: true }, bottomHelpMessage: '留空表示所有已开启采集的群。'
   },

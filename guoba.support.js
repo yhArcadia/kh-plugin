@@ -12,11 +12,19 @@ import { pluginRoot } from './components/paths.js';
 import { getConfigData, setConfigData } from './guoba/config-handler.js';
 import { statistics, members, memberHistory, blacklistPreview, search, runAction } from './guoba/actions/index.js';
 import configuration_schemas from './guoba/schemas/schema.js';
+import { isFulltextEnabled } from './services/message-stats/fulltext.js';
 import path from 'path';
 
-const schemas = [...configuration_schemas];
+const textFields = new Set(['messageStatsTextGroups', 'messageStatsTextRetentionDays', 'messageStatsTextPerUser']);
+
+function visibleSchemas() {
+  return isFulltextEnabled()
+    ? [...configuration_schemas]
+    : configuration_schemas.filter(item => !textFields.has(item.field));
+}
 
 export function supportGuoba() {
+  const schemas = visibleSchemas();
   return {
     pluginInfo: {
       name: 'kh-plugin',

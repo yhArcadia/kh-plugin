@@ -45,7 +45,7 @@ function transaction(db, work) {
 export function openStore(DatabaseSync, filename) {
   const db = new DatabaseSync(filename);
   try {
-    db.exec('PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON');
+    db.exec('PRAGMA busy_timeout=1000; PRAGMA foreign_keys=ON');
     const { user_version: version } = db.prepare('PRAGMA user_version').get();
     if (version > 2) throw Object.assign(new Error('统计库版本 ' + version + ' 高于当前版本 2'), { code: 'STATS_SCHEMA' });
     if (!version && db.prepare("SELECT 1 FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' LIMIT 1").get()) {

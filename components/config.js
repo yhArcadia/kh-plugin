@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-08-12 18:26:02
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-11-30 21:54:14
+ * @LastEditTime: 2026-12-01 19:04:35
  * @FilePath: /kh-plugin/components/config.js
  * @Description: 配置文件管理
  * 
@@ -99,6 +99,7 @@ export const defaultConfig = Object.freeze({
 });
 
 const configFields = Object.freeze(Object.keys(defaultConfig));
+const hiddenTextFields = new Set(['messageStatsRetainText', 'messageStatsTextGroups', 'messageStatsTextRetentionDays', 'messageStatsTextPerUser']);
 const numericFields = new Set(['maxSaveLength', 'maxRenderLength', 'reverseHistoryThreshold', 'maxNotifyRenderLength', 'monitorCD', 'rankLimit', 'renderScale',
   'messageStatsRetentionDays', 'messageStatsTextRetentionDays', 'messageStatsTextPerUser', 'messageStatsHourlyDays', 'messageStatsBackfillDays']);
 const arrayFields = new Set(['linkedGroups', 'autoUpdateGroups', 'notifyGroups', 'leaveNoticeGroups', 'groupWhitelist', 'groupBlacklist', 'userBlacklist', 'divingGroups',
@@ -214,7 +215,10 @@ function writeUserOverrides(overrides) {
 
 export function loadDefaultConfig() {
   ensurePaths();
-  if (!fs.existsSync(defaultConfigPath)) fs.writeFileSync(defaultConfigPath, YAML.stringify(defaultConfig), 'utf8');
+  if (!fs.existsSync(defaultConfigPath)) {
+    const publicDefaults = Object.fromEntries(Object.entries(defaultConfig).filter(([key]) => !hiddenTextFields.has(key)));
+    fs.writeFileSync(defaultConfigPath, YAML.stringify(publicDefaults), 'utf8');
+  }
   return normalize(parseYaml(defaultConfigPath, '默认配置'), defaultConfig);
 }
 

@@ -38,6 +38,9 @@ export class MessageRecorder {
     this.phase = '等待初始化';
     this.reason = '';
     this.closed = false;
+    this.busy = false;
+    this.busyLogged = false;
+    this.busyTimer = null;
   }
 
   start() {
@@ -185,10 +188,26 @@ export class MessageRecorder {
     const firstInsert = this.totals.inserted === 0;
     const result = this.store.write(rows, this.config);
     this.queue.splice(0, rows.length);
+    this.busy = false;
+    this.busyLogged = false;
+    if (this.busyTimer) { clearTimeout(this.busyTimer); this.busyTimer = null; }
     this.overflow = false;
     for (const key of ['inserted', 'duplicates', 'missingId']) this.totals[key] += result[key];
     this.lastCommit = Date.now();
     if (firstInsert && result.inserted > 0) this.info('发言统计本次启动首次入库成功，本批新增 ' + result.inserted + ' 条');
+  }
+
+  retryBusy(err) {
+    this.busy = true;
+    if (!this.busyLogged) {
+      this.busyLogged = true;
+      this.log('发言统计数据库忙，保留队列稍后重试', err);
+    }
+    if (this.busyTimer || this.closed) return;
+    this.busyTimer = setTimeout(() => {
+      this.busyTimer = null;
+      this.flush();
+    }, 200).unref();
   }
 
   flush() {
@@ -197,6 +216,8 @@ export class MessageRecorder {
     try {
       this.commitRows(rows);
     } catch (err) {
+      const primary = Number.isInteger(err.errcode) ? err.errcode & 255 : 0;
+      if (primary === 5 || primary === 6) return this.retryBusy(err);
       const invalidRow = error => [18, 19].includes(error.errcode & 255);
       if (!invalidRow(err)) return this.fail(err);
       // 整批已回滚，仅在数据约束失败时逐行定位，其他故障保留未提交队列。
@@ -204,6 +225,8 @@ export class MessageRecorder {
       for (const row of rows) {
         try { this.commitRows([row]); }
         catch (rowError) {
+          const rowPrimary = Number.isInteger(rowError.errcode) ? rowError.errcode & 255 : 0;
+          if (rowPrimary === 5 || rowPrimary === 6) return this.retryBusy(rowError);
           if (!invalidRow(rowError)) return this.fail(rowError);
           this.queue.shift();
           this.totals.dropped++;
@@ -259,7 +282,8 @@ export class MessageRecorder {
   }
 
   status() {
-    const state = this.config.messageStatsEnabled ? this.phase : '采集已关闭（' + this.phase + '）';
+    const state = (this.config.messageStatsEnabled ? this.phase : '采集已关闭（' + this.phase + '）') +
+      (this.busy ? ' · 数据库忙，等待重试' : '');
     const { inserted, missingId, duplicates, dropped } = this.totals;
     const last = this.lastCommit ? new Date(this.lastCommit).toLocaleString('zh-CN') : '暂无';
     const reason = this.reason || this.config.messageStatsConfigError;
@@ -274,8 +298,8 @@ export class MessageRecorder {
     this.closed = true;
     clearInterval(this.healthTimer);
     clearInterval(this.reportTimer);
-    for (const timer of [this.cleanupTimer, this.flushTimer, this.retryTimer]) clearTimeout(timer);
-    while (this.phase === '就绪' && this.queue.length) this.flush();
+    for (const timer of [this.cleanupTimer, this.flushTimer, this.retryTimer, this.busyTimer]) clearTimeout(timer);
+    while (this.phase === '就绪' && this.queue.length && !this.busy) this.flush();
     if (this.queue.length) this.log('发言统计退出时仍有 ' + this.queue.length + ' 条未提交');
     if (this.store && this.pendingRecalls.size) {
       try { this.flushRecalls(); } catch (err) { this.log('发言统计退出时仍有撤回删除待处理：' + this.pendingRecalls.size, err); }
