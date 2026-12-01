@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-11-30 20:13:11
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-11-30 20:44:46
+ * @LastEditTime: 2026-12-01 18:20:09
  * @FilePath: /kh-plugin/apps/message-stats.js
  * @Description: 
  * 
@@ -10,6 +10,7 @@
  */
 
 import { bodyScale, screenshot } from '../components/render.js';
+import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { config } from '../components/runtime.js';
 import path from 'node:path';
@@ -34,6 +35,15 @@ function heatCalendar(request, bands) {
   return [...months.values()];
 }
 
+function backupUsage(directory, exclude) {
+  try {
+    const files = fs.readdirSync(directory, { withFileTypes: true })
+      .filter(item => item.isFile() && item.name.startsWith('kh-backup-') && item.name !== exclude);
+    const bytes = files.reduce((sum, item) => sum + fs.statSync(path.join(directory, item.name)).size, 0);
+    return { count: files.length, bytes };
+  } catch { return { count: 0, bytes: 0 }; }
+}
+
 let running = 0;
 let maintaining = false;
 export class MessageStats extends plugin {
@@ -46,7 +56,7 @@ export class MessageStats extends plugin {
   }
 
   async maintain(e) {
-    if (!e.isMaster) return false;
+    if (!e.isMaster || isDivingGroup(e, config)) return false;
     if (maintaining) { await e.reply('已有统计维护任务在运行'); return true; }
     maintaining = true;
     try {
@@ -72,7 +82,11 @@ export class MessageStats extends plugin {
         job = {...request,kind:'export',format:match[1].toLowerCase(),directory};
       }
       const { file } = await readStats(statsDbPath,job);
-      const message = '已保存到服务器：'+file;
+      let message = '已保存到服务器：'+file;
+      if (job.kind === 'backup') {
+        const usage = backupUsage(directory, path.basename(file));
+        if (usage.count) message += '\n备份目录已有 ' + usage.count + ' 个文件，共 ' + (usage.bytes / 1048576).toFixed(1) + ' MiB；请自行清理。';
+      }
       if (e.message_type === 'private') await e.reply(message);
       else {
         try { await e.bot.pickFriend(e.user_id).sendMsg(message); }

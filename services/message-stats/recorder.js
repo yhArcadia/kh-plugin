@@ -65,10 +65,13 @@ export class MessageRecorder {
       this.clean();
       this.healthTimer = setInterval(() => this.checkHealth(), 6 * 3600_000).unref();
       let previousInserted = this.totals.inserted;
+      let previousState = this.phase + '|' + this.reason + '|0|' + this.totals.dropped;
       this.reportTimer = setInterval(() => {
         const added = this.totals.inserted - previousInserted;
         previousInserted = this.totals.inserted;
-        if (this.config.messageStatsEnabled) {
+        const state = this.phase + '|' + this.reason + '|' + (this.overflow ? '1' : '0') + '|' + this.totals.dropped;
+        if (this.config.messageStatsEnabled && (added > 0 || state !== previousState)) {
+          previousState = state;
           this.info('发言统计近 60 秒新增 ' + added + ' 条 | ' + this.status().replaceAll('\n', ' | '));
         }
       }, 60_000).unref();

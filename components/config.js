@@ -99,8 +99,10 @@ export const defaultConfig = Object.freeze({
 });
 
 const configFields = Object.freeze(Object.keys(defaultConfig));
-const numericFields = new Set(['maxSaveLength', 'maxRenderLength', 'reverseHistoryThreshold', 'maxNotifyRenderLength', 'monitorCD', 'rankLimit', 'renderScale']);
-const arrayFields = new Set(['linkedGroups', 'autoUpdateGroups', 'notifyGroups', 'leaveNoticeGroups', 'groupWhitelist', 'groupBlacklist', 'userBlacklist', 'divingGroups']);
+const numericFields = new Set(['maxSaveLength', 'maxRenderLength', 'reverseHistoryThreshold', 'maxNotifyRenderLength', 'monitorCD', 'rankLimit', 'renderScale',
+  'messageStatsRetentionDays', 'messageStatsTextRetentionDays', 'messageStatsTextPerUser', 'messageStatsHourlyDays', 'messageStatsBackfillDays']);
+const arrayFields = new Set(['linkedGroups', 'autoUpdateGroups', 'notifyGroups', 'leaveNoticeGroups', 'groupWhitelist', 'groupBlacklist', 'userBlacklist', 'divingGroups',
+  'messageStatsExcludeGroups', 'messageStatsTextGroups']);
 const header = `# =======================================
 # 请将需要自定义的配置项从 default_config.yaml 复制到本文件并填写值。未在这里定义的配置将采用default_config.yaml的默认值。
 # 修改后即时生效。
@@ -234,9 +236,10 @@ export function loadUserConfig() {
     console.warn('[kh-plugin] 发言统计配置无效：' + err.message);
     return {
       ...effective, ...(previousStatsConfig ?? {
+        ...normalizeStatsConfig(defaultConfig),
         messageStatsEnabled: false,
-        messageStatsRetentionDays: null, messageStatsExcludeGroups: [], messageStatsRetainText: false,
-        messageStatsTextGroups: [], messageStatsTextRetentionDays: null, messageStatsTextPerUser: null, messageStatsOthersDetail: 'off', messageStatsBackfill: 'off', messageStatsRollup: false, messageStatsHourlyDays: 180
+        messageStatsOthersDetail: 'off',
+        messageStatsBackfill: 'off'
       }), messageStatsConfigError: err.message
     };
   }

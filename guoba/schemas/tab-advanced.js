@@ -47,6 +47,7 @@ export default [
   },
   {
     field: 'messageStatsExcludeGroups', label: '排除统计的群', component: 'GSelectGroup',
+    componentProps: { multiple: true },
     bottomHelpMessage: '这些群仍会按原有规则记录身份变化。'
   },
 
