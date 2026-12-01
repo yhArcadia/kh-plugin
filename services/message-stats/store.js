@@ -114,6 +114,8 @@ export function openStore(DatabaseSync, filename) {
     const checkpoint = db.prepare('INSERT OR REPLACE INTO manual_backfill VALUES (?,?,?,?,?,?)');
     const finish = db.prepare('DELETE FROM manual_backfill WHERE group_id=? AND self_id=? AND days=?');
     db.exec('CREATE TABLE IF NOT EXISTS stats_maintenance (name TEXT PRIMARY KEY, value TEXT NOT NULL)');
+    const getMaintenance = db.prepare('SELECT value FROM stats_maintenance WHERE name=?');
+    const setMaintenance = db.prepare('INSERT OR REPLACE INTO stats_maintenance VALUES (?,?)');
     let rollups;
     if (db.prepare("SELECT 1 FROM sqlite_master WHERE name='stats_daily'").get()) rollups = openRollups(db);
     let cursor = [0, 0];
@@ -200,6 +202,8 @@ export function openStore(DatabaseSync, filename) {
       },
       historyProgress(gid, self, days) { return progress.get(gid, self, days); },
       resetProgress(gid, self, days) { finish.run(gid, self, days); },
+      maintenance(name) { return getMaintenance.get(name)?.value ?? null; },
+      setMaintenance(name, value) { setMaintenance.run(name, String(value)); },
       write(rows, config, page) {
         if (config?.messageStatsRollup && !rollups) rollups = transaction(db, () => openRollups(db));
         return transaction(db, () => {

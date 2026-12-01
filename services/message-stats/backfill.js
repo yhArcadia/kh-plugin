@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-11-30 20:40:36
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-01 21:49:36
+ * @LastEditTime: 2026-12-01 22:04:44
  * @FilePath: /kh-plugin/services/message-stats/backfill.js
  * @Description: 
  * 
@@ -12,6 +12,10 @@
 import { setTimeout as wait } from 'node:timers/promises';
 import { canRetainText, normalizeGroupMessage } from './event.js';
 import { getGroupName } from '../../utils/group-name.js';
+import {
+  initHistoryGuard, ensureRequest, isRiskError, trip, fail as failGroup, success as succeedGroup,
+  historyDelay
+} from './history-guard.js';
 
 let running = false;
 
@@ -32,6 +36,7 @@ export async function backfillGroup(recorder, group, gid, self, days, pause = wa
   running = true;
   try {
     await recorder.start();
+    initHistoryGuard(recorder.store);
     if (!allowed()) throw new Error('本群采集未启用或数据库未就绪');
     const retainText = canRetainText(config, Number(gid));
     // Previously completed metrics-only jobs must not hide pages whose text is still missing.
@@ -58,6 +63,7 @@ export async function backfillGroup(recorder, group, gid, self, days, pause = wa
       let history;
       for (;;) {
         try {
+          ensureRequest(Number(gid));
           history = await group.getChatHistory(seq || undefined, 100, true);
           break;
         } catch (err) {
@@ -123,13 +129,20 @@ export async function backfillGroup(recorder, group, gid, self, days, pause = wa
       inserted += result.inserted;
       textsWritten += result.textsWritten;
       invalidTotal += invalid;
+      succeedGroup(Number(gid));
       if (done || (task ? task.page : page) % 10 === 0) recorder.info('群 ' + getGroupName(gid) + '(' + gid + ')' + ' 发言补录第 ' + (task?.page ?? page) + ' 页，新增指标 ' + inserted + ' 条，跳过坏数据 ' + invalid + ' 条');
       if (task) return done;
       if (done) return '本群可读取的历史已补至时间下界或接口末尾，本轮新增 ' + inserted + ' 条，跳过无稳定 ID ' + skipped + ' 条、坏数据 ' + invalid + ' 条';
       seq = next;
       before = nextOrder;
-      await pause(400);
+      await pause(historyDelay());
     }
     return '本轮新增 ' + inserted + ' 条，跳过坏数据 ' + invalidTotal + ' 条，补录未完成，再发相同指令可继续';
+  } catch (err) {
+    if (err?.code !== 'BACKFILL_COOLDOWN' && err?.code !== 'BACKFILL_QUARANTINE') {
+      if (isRiskError(err)) trip(err.message);
+      else if (task) failGroup(Number(gid));
+    }
+    throw err;
   } finally { running = false; }
 }

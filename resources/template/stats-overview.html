@@ -111,11 +111,11 @@
         <div>{{range}} · 北京时间 {{if filter}}· {{filter}}{{/if}}</div>
         <div class="metrics"><b>{{data.total}} 条消息</b><b>{{data.chars}} 字</b><b>{{data.images}} 张图片</b><b>{{data.faces}}
                 个表情</b></div>
-        <h2>24 小时发言分布</h2>
+        <h2>24 小时发言分布（{{range}}合计）</h2>
         <div class="hours">{{each hours item}}<div>
                 <div class="bar"><i style="height:{{item.height}}%"></i></div><small>{{item.h}}</small>
             </div>{{/each}}</div>
-        <h2>查询期末近 30 天</h2>
+        <h2>查询期每日分布</h2>
         <div class="days">{{each days item}}<div
                 class="day {{if item.outside}}outside{{else if item.count}}active{{/if}}">
                 <small>{{item.label}}</small><br>{{if item.outside}}—{{else}}{{item.count}}{{/if}}</div>{{/each}}</div>

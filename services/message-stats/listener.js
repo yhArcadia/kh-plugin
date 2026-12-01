@@ -11,6 +11,7 @@
 
 import { scheduleBackfill } from './history-scheduler.js';
 import { canRetainText } from './event.js';
+import { initHistoryGuard, snapshot as backfillSnapshot } from './history-guard.js';
 import { MessageRecorder } from './recorder.js';
 import { Worker } from 'node:worker_threads';
 
@@ -60,6 +61,12 @@ export async function messageStatsStatus(gid) {
   }
   if (recorder.phase === '就绪') {
     try {
+      initHistoryGuard(recorder.store);
+      const guard = backfillSnapshot();
+      const guardText = '补录请求：本轮 ' + guard.requestsRound + ' · 今日 ' + guard.requestsToday +
+        (guard.cooling ? ' · 冷却中至 ' + new Date(guard.until).toLocaleString('zh-CN') : '') +
+        (guard.quarantined ? ' · 隔离 ' + guard.quarantined + ' 群' : '');
+      lines.push(guardText);
       const history = recorder.store.historyStatus();
       const inScope = eligible ? history.groups.filter(group => eligible.includes(group.group_id)) : history.groups;
       const totalGroups = eligible ? eligible.length : history.groups.length;

@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-11-30 20:40:36
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-11-30 22:07:01
+ * @LastEditTime: 2026-12-01 22:05:47
  * @FilePath: /kh-plugin/services/message-stats/history-scheduler.js
  * @Description: 发言补录采集范围更新
  * 
@@ -13,6 +13,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { canRetainText } from './event.js';
 import { backfillGroup } from './backfill.js';
 import { getGroupName } from '../../utils/group-name.js';
+import { initHistoryGuard, startRound, isCooling, isBlocked, historyDelay } from './history-guard.js';
 
 export function scheduleBackfill(bot, recorder, pause = delay) {
   let active = false, stopped = false, booted = false, offset = 0;
@@ -41,9 +42,11 @@ export function scheduleBackfill(bot, recorder, pause = delay) {
     try { groups(); } catch (err) { recorder.log('发言补录采集范围更新失败', err); }
   }
   async function round() {
-    if (stopped || !booted || active || config.messageStatsBackfill !== 'on') return;
+    if (stopped || !booted || active || config.messageStatsBackfill !== 'on' || isCooling()) return;
     active = true;
     try {
+      initHistoryGuard(recorder.store);
+      startRound();
       const list = groups();
       if (!list.length) return;
       const start = offset++ % list.length;
@@ -54,13 +57,14 @@ export function scheduleBackfill(bot, recorder, pause = delay) {
       while (queue.length && !stopped && Date.now() < deadline && config.messageStatsBackfill === 'on') {
         const state = queue.shift();
         const { gid, self, resume } = state;
-        if (!permitted(gid) || recorder.store.observeGroup(gid, true, Math.floor(Date.now() / 1000)) !== resume) continue;
-        const kind = !state.deep && (state.gap || state.pages % 5 === 0) ? -2 : -1;
+        if (!permitted(gid) || isBlocked(gid) ||
+          recorder.store.observeGroup(gid, true, Math.floor(Date.now() / 1000)) !== resume) continue;
+        const deep = recorder.store.historyProgress(gid, self, canRetainText(config, gid) ? -3 : -2);
+        const kind = deep?.seq === null ? -1 : -2;
         try {
           const days = Math.min(config.messageStatsBackfillDays || Infinity, config.messageStatsRetentionDays);
           recorder.store.updateHistoryDepth(gid, days, config.messageStatsRetentionDays);
           const gap = recorder.store.historyProgress(gid, self, -1);
-          const deep = recorder.store.historyProgress(gid, self, canRetainText(config, gid) ? -3 : -2);
           const since = kind === -1 ? (gap?.upper_at ?? deep?.upper_at ?? Math.floor(Date.now() / 1000)) - 300 : undefined;
           const group = bot[self]?.pickGroup(gid) ?? bot.pickGroup(gid);
           const done = await backfillGroup(recorder, group, gid, self, days, pause,
@@ -70,11 +74,14 @@ export function scheduleBackfill(bot, recorder, pause = delay) {
         } catch (err) {
           state.errors++;
           recorder.log('群 ' + getGroupName(gid) + '(' + gid + ')' + ' 自动补录未完成：' + err.message);
+          if (err?.code === 'BACKFILL_COOLDOWN' || isCooling()) {
+            recorder.log('补录已进入冷却，本轮停止');
+            break;
+          }
         }
         pages++;
         state.pages++;
-        if (state.errors < 3 && state.pages < 200 && !(state.deep && state.gap)) queue.push(state);
-        await pause(400);
+        await pause(historyDelay());
       }
       recorder.info('自动发言补录本轮结束，调度页次 ' + pages);
     } catch (err) { recorder.log('自动发言补录中断', err); }
