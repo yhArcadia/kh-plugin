@@ -116,10 +116,26 @@ export function openStore(DatabaseSync, filename) {
       },
       knownHistoryGroups() { return db.prepare('SELECT group_id FROM history_policy').all(); },
       historyStatus(gid) {
-        const all = gid ? db.prepare('SELECT days,seq,upper_at FROM manual_backfill WHERE group_id=?').all(gid)
-          : db.prepare('SELECT days,seq,upper_at FROM manual_backfill').all();
+        const all = gid ? db.prepare('SELECT group_id,days,seq,upper_at FROM manual_backfill WHERE group_id=?').all(gid)
+          : db.prepare('SELECT group_id,days,seq,upper_at FROM manual_backfill').all();
         const covered = all.filter(row => row.days === -1 && row.seq === null).map(row => row.upper_at);
-        return { covered: covered.length ? Math.min(...covered) : null, partial: all.filter(row => row.seq !== null).length, completed: all.filter(row => row.seq === null).length };
+        const groups = new Map();
+        for (const row of all) {
+          const state = groups.get(row.group_id) || { group_id: row.group_id, partial: false, deepSeen: false, deepDone: false, gapDone: false, covered: null };
+          if (row.seq !== null) state.partial = true;
+          if (row.days === -2 || row.days === -3) {
+            state.deepSeen = true;
+            if (row.seq === null) state.deepDone = true;
+          }
+          if (row.days === -1 && row.seq === null) { state.gapDone = true; state.covered = state.covered == null ? row.upper_at : Math.min(state.covered, row.upper_at); }
+          groups.set(row.group_id, state);
+        }
+        return {
+          covered: covered.length ? Math.min(...covered) : null,
+          partial: all.filter(row => row.seq !== null).length,
+          completed: all.filter(row => row.seq === null).length,
+          groups: [...groups.values()]
+        };
       },
       observeGroup(gid, enabled, now) {
         const old = policy.get(gid);

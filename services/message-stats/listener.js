@@ -44,8 +44,9 @@ export async function messageStatsStatus(gid) {
   if (!recorder) return '发言统计：监听尚未注册';
   const lines = [recorder.status()];
   const online = globalThis.Bot?.gl;
+  let eligible;
   if (online instanceof Map) {
-    const eligible = [...online.keys()].map(Number).filter(id => Number.isSafeInteger(id) && id > 0 &&
+    eligible = [...online.keys()].map(Number).filter(id => Number.isSafeInteger(id) && id > 0 &&
       recorder.config.messageStatsEnabled && recorder.isGroupAllowed(id, recorder.config) &&
       !recorder.config.messageStatsExcludeGroups.includes(id));
     lines.push('当前在线采集范围：' + eligible.length + ' 个群');
@@ -59,9 +60,22 @@ export async function messageStatsStatus(gid) {
   }
   if (recorder.phase === '就绪') {
     try {
-      const history = recorder.store.historyStatus(gid ? Number(gid) : null);
-      lines.push('历史补录：' + (recorder.config.messageStatsBackfill || 'manual') + ' · 未完成任务 ' + history.partial + ' · 已完成的自动任务 ' + history.completed);
-      if (gid && history.covered) lines.push('近期缺口已确认至：' + new Date(history.covered * 1000).toLocaleString('zh-CN'));
+      const history = recorder.store.historyStatus();
+      const inScope = eligible ? history.groups.filter(group => eligible.includes(group.group_id)) : history.groups;
+      const totalGroups = eligible ? eligible.length : history.groups.length;
+      const partialGroups = inScope.filter(group => group.partial).length;
+      const doneGroups = inScope.filter(group => !group.partial && group.deepDone).length;
+      const notDone = Math.max(0, totalGroups - partialGroups - doneGroups);
+      const progress = ['已完成 ' + doneGroups + '/' + totalGroups + ' 群'];
+      if (partialGroups) progress.push('进行中 ' + partialGroups + ' 群');
+      if (notDone) progress.push('未完成 ' + notDone + ' 群');
+      lines.push('历史补录：' + (recorder.config.messageStatsBackfill || 'manual') + ' · ' + progress.join(' · '));
+      if (gid) {
+        const group = history.groups.find(item => item.group_id === Number(gid));
+        const state = !group ? '未开始' : group.partial ? '进行中' : group.deepDone ? '已完成' : group.gapDone ? '近期缺口已确认' : '未开始';
+        lines.push('本群补录：' + state);
+        if (group?.covered) lines.push('近期缺口已确认至：' + new Date(group.covered * 1000).toLocaleString('zh-CN'));
+      }
       pendingSummary ??= readStats(recorder.filename).finally(() => { pendingSummary = null; });
       const { total, recent, earliest, size, wal, texts } = await pendingSummary;
       lines.push('库内 ' + total + ' 条 · 近 7 天 ' + recent + ' 条 · 正文 ' + texts + ' 条',
