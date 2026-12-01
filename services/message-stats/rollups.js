@@ -20,7 +20,9 @@ export function openRollups(db) {
     db.exec('ALTER TABLE messages ADD COLUMN aggregated INTEGER NOT NULL DEFAULT 0');
   }
   db.exec(`CREATE INDEX IF NOT EXISTS idx_stats_unaggregated ON messages(id) WHERE aggregated=0;
-    CREATE TABLE IF NOT EXISTS stats_archived_ids (hash BLOB PRIMARY KEY) WITHOUT ROWID;`);
+    CREATE TABLE IF NOT EXISTS stats_archived_ids (
+      hash BLOB PRIMARY KEY, created_at INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID;
+    CREATE INDEX IF NOT EXISTS idx_stats_archived_created ON stats_archived_ids(created_at);`);
   function bucketTable(table) {
     db.exec('CREATE TABLE IF NOT EXISTS ' + table + ` (
       group_id INTEGER NOT NULL,user_id INTEGER NOT NULL,bucket INTEGER NOT NULL,
@@ -32,7 +34,7 @@ export function openRollups(db) {
   const daily = bucketTable('stats_daily'), hourly = bucketTable('stats_hourly');
   const marked = db.prepare('UPDATE messages SET aggregated=1 WHERE id=?');
   const archived = db.prepare('SELECT 1 FROM stats_archived_ids WHERE hash=?');
-  const remember = db.prepare('INSERT INTO stats_archived_ids VALUES(?) ON CONFLICT DO NOTHING');
+  const remember = db.prepare('INSERT INTO stats_archived_ids (hash, created_at) VALUES (?,?) ON CONFLICT DO NOTHING');
   const hash = key => createHash('sha256').update(key).digest();
   const pending = db.prepare('SELECT * FROM messages WHERE aggregated=0 ORDER BY id LIMIT 500');
   const expired = db.prepare('SELECT dedupe_key,aggregated FROM messages WHERE occurred_at<? ORDER BY occurred_at,id LIMIT 5000');
@@ -55,7 +57,8 @@ export function openRollups(db) {
       return batch.length === 500 || trim.run(cutoff).changes === 5000;
     },
     archive(cutoff) {
-      for (const row of expired.all(cutoff)) if (row.aggregated && row.dedupe_key) remember.run(hash(row.dedupe_key));
+      const now = Math.floor(Date.now() / 1000);
+      for (const row of expired.all(cutoff)) if (row.aggregated && row.dedupe_key) remember.run(hash(row.dedupe_key), now);
     }
   };
 }

@@ -47,15 +47,34 @@ export function openStore(DatabaseSync, filename) {
   try {
     db.exec('PRAGMA busy_timeout=1000; PRAGMA foreign_keys=ON');
     const { user_version: version } = db.prepare('PRAGMA user_version').get();
-    if (version > 2) throw Object.assign(new Error('统计库版本 ' + version + ' 高于当前版本 2'), { code: 'STATS_SCHEMA' });
+    if (version > 3) throw Object.assign(new Error('统计库版本 ' + version + ' 高于当前版本 3'), { code: 'STATS_SCHEMA' });
     if (!version && db.prepare("SELECT 1 FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' LIMIT 1").get()) {
       throw Object.assign(new Error('统计库包含未识别的旧表，请先核对文件'), { code: 'STATS_SCHEMA' });
     }
     db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL');
+    db.exec(`CREATE TABLE IF NOT EXISTS recalled_messages (
+      dedupe_key TEXT PRIMARY KEY, created_at INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID`);
     if (version < 2) transaction(db, () => {
       if (!version) db.exec(initialSchema);
       db.exec(textSchema);
       db.exec('PRAGMA user_version=2');
+    });
+    if (version < 3) transaction(db, () => {
+      const now = Math.floor(Date.now() / 1000);
+      const recallCols = db.prepare('PRAGMA table_info(recalled_messages)').all();
+      if (!recallCols.some(col => col.name === 'created_at')) {
+        db.exec('ALTER TABLE recalled_messages ADD COLUMN created_at INTEGER NOT NULL DEFAULT 0');
+      }
+      db.prepare('UPDATE recalled_messages SET created_at=? WHERE created_at=0').run(now);
+      if (db.prepare("SELECT 1 FROM sqlite_master WHERE name='stats_archived_ids'").get()) {
+        const archiveCols = db.prepare('PRAGMA table_info(stats_archived_ids)').all();
+        if (!archiveCols.some(col => col.name === 'created_at')) {
+          db.exec('ALTER TABLE stats_archived_ids ADD COLUMN created_at INTEGER NOT NULL DEFAULT 0');
+        }
+        db.prepare('UPDATE stats_archived_ids SET created_at=? WHERE created_at=0').run(now);
+        db.exec('CREATE INDEX IF NOT EXISTS idx_stats_archived_created ON stats_archived_ids(created_at)');
+      }
+      db.exec('PRAGMA user_version=3');
     });
     const insert = db.prepare('INSERT INTO messages (' + columns.join(', ') + ') VALUES (' +
       columns.map(() => '?').join(', ') + ') ON CONFLICT(dedupe_key) DO NOTHING');
@@ -64,8 +83,8 @@ export function openStore(DatabaseSync, filename) {
     const member = snapshotStatement(db, 'group_members', ['group_id', 'user_id'],
       ['latest_nickname', 'latest_card', 'latest_title', 'latest_role']);
     const prune = db.prepare('DELETE FROM messages WHERE id IN (SELECT id FROM messages WHERE occurred_at < ? ORDER BY occurred_at,id LIMIT 5000)');
-    db.exec('CREATE TABLE IF NOT EXISTS recalled_messages (dedupe_key TEXT PRIMARY KEY) WITHOUT ROWID');
-    const rememberRecall = db.prepare('INSERT INTO recalled_messages VALUES (?) ON CONFLICT DO NOTHING');
+    const rememberRecall = db.prepare('INSERT INTO recalled_messages (dedupe_key, created_at) VALUES (?,?) ON CONFLICT DO NOTHING');
+    const pruneRecall = db.prepare('DELETE FROM recalled_messages WHERE dedupe_key IN (SELECT dedupe_key FROM recalled_messages WHERE created_at < ? LIMIT 5000)');
     const existingMessage = db.prepare('SELECT id FROM messages WHERE dedupe_key=? AND user_id=? AND occurred_at=?');
     const saveText = db.prepare(`INSERT INTO message_texts
       SELECT ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM recalled_messages WHERE dedupe_key=?)
@@ -99,7 +118,15 @@ export function openStore(DatabaseSync, filename) {
     if (db.prepare("SELECT 1 FROM sqlite_master WHERE name='stats_daily'").get()) rollups = openRollups(db);
     let cursor = [0, 0];
     return {
-      forget(key) { transaction(db, () => { rememberRecall.run(key); forgetText.run(key); }); },
+      forget(key) {
+        const now = Math.floor(Date.now() / 1000);
+        transaction(db, () => { rememberRecall.run(key, now); forgetText.run(key); });
+      },
+      pruneRecalls(cutoff) { return pruneRecall.run(cutoff).changes === 5000; },
+      pruneArchived(cutoff) {
+        if (!db.prepare("SELECT 1 FROM sqlite_master WHERE name='stats_archived_ids'").get()) return false;
+        return db.prepare('DELETE FROM stats_archived_ids WHERE hash IN (SELECT hash FROM stats_archived_ids WHERE created_at < ? LIMIT 5000)').run(cutoff).changes === 5000;
+      },
       textCount() { return countText.get().n; },
       clearTexts(limit = 5000) { return transaction(db, () => clearText.run(limit).changes); },
       pruneText(now, config) {

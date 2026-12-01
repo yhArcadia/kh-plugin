@@ -268,14 +268,18 @@ export class MessageRecorder {
   clean() {
     try {
       if (this.phase === '就绪' && this.store && this.config.messageStatsRetentionDays > 0) {
-        const cutoff = Math.floor(Date.now() / 1000) - this.config.messageStatsRetentionDays * 86400;
+        const now = Math.floor(Date.now() / 1000);
+        const cutoff = now - this.config.messageStatsRetentionDays * 86400;
+        const recallCutoff = now - Math.max(this.config.messageStatsTextRetentionDays || 90, 730) * 86400;
+        const archiveCutoff = now - Math.max((this.config.messageStatsRetentionDays || 730) * 2, 1460) * 86400;
         if (this.store.catchUpRollups(this.config)) {
           this.cleanupTimer=setTimeout(()=>this.clean(),50).unref();
           return;
         }
         const deleted = this.store.prune(cutoff);
         this.cleanupDeleted = (this.cleanupDeleted || 0) + deleted;
-        if (deleted === 5000 || this.store.pruneText(Math.floor(Date.now() / 1000), this.config)) {
+        if (deleted === 5000 || this.store.pruneRecalls(recallCutoff) ||
+          this.store.pruneText(now, this.config) || this.store.pruneArchived(archiveCutoff)) {
           this.cleanupTimer = setTimeout(() => this.clean(), 50).unref();
           return;
         }
