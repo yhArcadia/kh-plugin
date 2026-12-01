@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-11-30 20:13:11
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-01 19:37:59
+ * @LastEditTime: 2026-11-30 20:44:46
  * @FilePath: /kh-plugin/apps/message-stats.js
  * @Description: 
  * 
@@ -108,7 +108,7 @@ export class MessageStats extends plugin {
       let message = '已保存到服务器：'+file;
       if (job.kind === 'backup') {
         const usage = backupUsage(directory, path.basename(file));
-        if (usage.count) message += '\n备份目录已有 ' + usage.count + ' 个文件，共 ' + (usage.bytes / 1048576).toFixed(1) + ' MiB；请自行清理。';
+        if (usage.count) message += '\n备份目录已有 ' + usage.count + ' 个文件，共 ' + (usage.bytes / 1048576).toFixed(1) + ' MiB；不会自动删除，请自行清理。';
       }
       if (e.message_type === 'private') await e.reply(message);
       else {
@@ -161,7 +161,10 @@ export class MessageStats extends plugin {
       if (ranking || trend) {
         const lines = trend ? data.trend.map(row=>row.month+'　'+row.n+' 条 · '+row.chars+' 字') : data.ranking.map((row,i) => (i+1) + '. ' + row.name + '　' + row.n + ' 条');
         const heading = trend ? '发言趋势 · ' + (request.allMonths ? '最近有记录的 24 个月' : request.range) : '群发言榜 · ' + request.range;
-        const reply = heading + '\n' + (lines.join('\n') || (trend && !data.available ? '尚未生成长期汇总' : '暂无记录'));
+        const empty = trend && !data.available
+          ? '长期趋势未开启：请主人在锅巴开启「长期发言趋势」（messageStatsRollup: true）后重试'
+          : '暂无记录';
+        const reply = heading + '\n' + (lines.join('\n') || empty);
         if (request.privateReply && e.message_type !== 'private') {
           try { await e.bot.pickFriend(e.user_id).sendMsg(reply); } catch { await e.reply('私发统计失败'); }
         } else await e.reply(reply);

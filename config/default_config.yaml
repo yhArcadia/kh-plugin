@@ -175,4 +175,4 @@ messageStatsOthersDetail: admin
 messageStatsRollup: false  # 开启后按群及成员长期保留每日指标
 messageStatsHourlyDays: 180
 messageStatsBackfillDays: 0  # 0 表示补到指标保留期下界
-messageStatsBackfill: 'on'  # manual 主人手动补录，on 自动补录，off 禁用
+messageStatsBackfill: 'manual'  # manual 主人手动补录（默认），on 自动补录，off 禁用

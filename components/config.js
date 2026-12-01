@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-08-12 18:26:02
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-01 19:04:35
+ * @LastEditTime: 2026-12-01 20:17:10
  * @FilePath: /kh-plugin/components/config.js
  * @Description: 配置文件管理
  * 
@@ -72,7 +72,7 @@ export const defaultConfig = Object.freeze({
   messageStatsRollup: false,
   messageStatsHourlyDays: 180,
   messageStatsBackfillDays: 0,
-  messageStatsBackfill: 'on',
+  messageStatsBackfill: 'manual',
   linkedGroups: [],
   maxSaveLength: 100,
   maxRenderLength: 10,

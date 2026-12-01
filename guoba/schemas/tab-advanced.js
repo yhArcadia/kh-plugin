@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-09-01 19:25:44
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-01 19:25:02
+ * @LastEditTime: 2026-12-01 20:14:04
  * @FilePath: /kh-plugin/guoba/schemas/tab-advanced.js
  * @Description: 进阶配置页面
  * 
@@ -36,7 +36,8 @@ export default [
     componentProps: { min: 0, precision: 0 }, bottomHelpMessage: '0 表示采用指标保留期。'
   }, {
     field: 'messageStatsBackfill', label: '历史补录模式', component: 'Select',
-    componentProps: { options: [{ label: '仅手动', value: 'manual' }, { label: '自动', value: 'on' }, { label: '关闭', value: 'off' }] }
+    componentProps: { options: [{ label: '仅手动', value: 'manual' }, { label: '自动', value: 'on' }, { label: '关闭', value: 'off' }] },
+    bottomHelpMessage: '开启自动补录后，BOt启动120秒后会自动拉取历史消息，频繁拉取有风控风险，请谨慎开启。'
   }, {
     field: 'messageStatsOthersDetail', label: '查看他人发言统计', component: 'Select',
     componentProps: { options: [{ label: '禁止', value: 'off' }, { label: '群管理和 Bot 主人', value: 'admin' }, { label: '仅 Bot 主人', value: 'master' }] }
