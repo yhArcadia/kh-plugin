@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-11-30 20:40:36
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-01 18:18:35
+ * @LastEditTime: 2026-12-01 21:49:36
  * @FilePath: /kh-plugin/services/message-stats/backfill.js
  * @Description: 
  * 
@@ -52,9 +52,27 @@ export async function backfillGroup(recorder, group, gid, self, days, pause = wa
     if (!task || !pending) recorder.info('发言补录开始：群 ' + getGroupName(gid) + '(' + gid + ')' + '，回溯 ' + days + ' 天，游标 ' + (seq ?? '首页'));
     const deadline = Date.now() + 20 * 60000;
     let invalidTotal = 0;
+    let anchorResets = 0;
     for (let page = 1; page <= (task ? 1 : 200) && Date.now() < deadline; page++) {
       if (!allowed()) throw new Error('采集状态已改变');
-      const history = await group.getChatHistory(seq || undefined, 100, true);
+      let history;
+      for (;;) {
+        try {
+          history = await group.getChatHistory(seq || undefined, 100, true);
+          break;
+        } catch (err) {
+          // 断点消息可能已被撤回/删除；继续用旧锚点会每轮都报“消息xxx不存在”。
+          if (seq && anchorResets < 2 && /不存在|not\s*found|not\s*exist/i.test(String(err?.message ?? err?.errstr ?? err))) {
+            anchorResets++;
+            recorder.store.resetProgress(Number(gid), String(self), key[2]);
+            recorder.info('发言补录断点已失效，重置到最新页：群 ' + getGroupName(gid) + '(' + gid + ')，锚点 ' + seq);
+            seq = undefined;
+            before = Infinity;
+            continue;
+          }
+          throw err;
+        }
+      }
       if (Boolean(canRetainText(config, Number(gid))) !== Boolean(retainText)) throw new Error('正文采集设置已改变，请按新设置继续补录');
       if (!Array.isArray(history)) throw new Error('历史接口未返回消息列表');
       if (!allowed()) throw new Error('采集状态已改变');
@@ -80,6 +98,7 @@ export async function backfillGroup(recorder, group, gid, self, days, pause = wa
         }
         const time = Number(item.time);
         if (!Number.isSafeInteger(time) || time <= 0) {
+          // 时间无效的行不能写入，但它的序号仍可用于推进分页。
           invalid++;
           continue;
         }

@@ -199,6 +199,7 @@ export function openStore(DatabaseSync, filename) {
         return { remaining, compacted: false };
       },
       historyProgress(gid, self, days) { return progress.get(gid, self, days); },
+      resetProgress(gid, self, days) { finish.run(gid, self, days); },
       write(rows, config, page) {
         if (config?.messageStatsRollup && !rollups) rollups = transaction(db, () => openRollups(db));
         return transaction(db, () => {
