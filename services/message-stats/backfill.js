@@ -20,6 +20,8 @@ import {
 
 let running = false;
 
+export function isBackfillRunning() { return running; }
+
 function historyPage(group, seq, timeoutMs = 45000) {
   return new Promise((resolve, reject) => {
     let settled = false;
@@ -256,16 +258,19 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
     for (let gapIndex = 0; gapIndex < gaps.length; gapIndex++) {
       const gap = gaps[gapIndex];
       if (pages >= maxPages || Date.now() >= deadline) break;
-      const points = [gap.to, gap.to + 3600, gap.to + 21600, gap.to + 86400, gap.to + 604800]
-        .filter(at => at < Math.floor(Date.now() / 1000));
+      const savedScan = recorder.store.gapScan(gidNumber, gap.to);
+      const points = [gap.to, gap.to + 3600, gap.to + 21600, gap.to + 86400, gap.to + 604800];
+      if (savedScan?.anchor_seq) {
+        const at = recorder.store.anchorTime(gidNumber, savedScan.anchor_seq);
+        if (at) points.push(at + 1, at + 3600, at + 21600, at + 86400);
+      }
       const anchors = [];
-      for (const at of points) {
+      for (const at of [...new Set(points)].filter(value => value < Math.floor(Date.now() / 1000))) {
         const candidate = recorder.store.findAnchor(gidNumber, at);
         if (candidate != null && !anchors.includes(candidate)) anchors.push(candidate);
       }
-      const savedScan = recorder.store.gapScan(gidNumber, gap.to);
       let anchor = savedScan ? savedScan.anchor_seq : (anchors.shift() ?? null);
-      const latestPage = !savedScan && anchor == null;
+      let latestPage = !savedScan && anchor == null;
       if (savedScan) {
         const at = savedScan.anchor_seq ? recorder.store.anchorTime(gidNumber, savedScan.anchor_seq) : 0;
         recorder.info('群 ' + getGroupName(gid) + '(' + gid + ') 从 gap_scan 游标续跑' +
@@ -306,6 +311,7 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
               }
               if (!latestTried) {
                 latestTried = true;
+                latestPage = true;
                 recorder.info('邻近锚点耗尽，退回最新页：群 ' + getGroupName(gid) + '(' + gid + ')');
                 await pause(historyDelay());
                 anchor = undefined;

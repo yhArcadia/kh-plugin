@@ -11,7 +11,7 @@
 
 import { setTimeout as delay } from 'node:timers/promises';
 import { canRetainText } from './event.js';
-import { backfillCoverage } from './backfill.js';
+import { backfillCoverage, isBackfillRunning } from './backfill.js';
 import { getGroupName } from '../../utils/group-name.js';
 import { initHistoryGuard, startRound, isCooling, isBlocked, historyDelay, fail as failGroup } from './history-guard.js';
 
@@ -62,13 +62,14 @@ export function scheduleBackfill(bot, recorder, pause = delay) {
   }
   async function round() {
     if (stopped || !booted || active || config.messageStatsBackfill !== 'on' || isCooling()) return;
+    if (isBackfillRunning()) { recorder.info('自动发言补录跳过：已有补录任务'); return; }
     active = true;
     try {
       initHistoryGuard(recorder.store);
       startRound();
       const deadline = Date.now() + ROUND_BUDGET_MS;
       const seen = new Set();
-      let handled = 0, busy = false;
+      let handled = 0, busy = false, skippedBusy = 0;
       while (!stopped && !isCooling() && config.messageStatsBackfill === 'on' && Date.now() < deadline) {
         const available = groups().filter(state => permitted(state.gid) && !isBlocked(state.gid));
         if (!available.length) break;
@@ -95,6 +96,7 @@ export function scheduleBackfill(bot, recorder, pause = delay) {
           if (err?.code === 'BACKFILL_BUSY') {
             recorder.info('群 ' + getGroupName(gid) + '(' + gid + ') 自动补录暂停：已有补录任务，结束本轮');
             busy = true;
+            skippedBusy++;
           } else {
             recorder.log('群 ' + getGroupName(gid) + '(' + gid + ')' + ' 自动补录未完成：' + err.message);
             if (err?.code !== 'BACKFILL_COOLDOWN' && err?.code !== 'BACKFILL_QUARANTINE') failGroup(gid);
@@ -103,15 +105,15 @@ export function scheduleBackfill(bot, recorder, pause = delay) {
             }
           }
         } finally {
-          moveToEnd(gid);
-          handled++;
+          if (!busy) { moveToEnd(gid); handled++; }
         }
         if (busy) break;
         if (Date.now() < deadline && !isCooling() && config.messageStatsBackfill === 'on') {
           await pause(historyDelay());
         }
       }
-      recorder.info('自动发言补录本轮结束，处理 ' + handled + ' 个群');
+      recorder.info('自动发言补录本轮结束，处理 ' + handled + ' 个群' +
+        (skippedBusy ? '，busy 跳过 ' + skippedBusy + ' 个群' : ''));
     } catch (err) { recorder.log('自动发言补录中断', err); }
     finally { active = false; }
   }
