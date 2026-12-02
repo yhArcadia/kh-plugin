@@ -204,13 +204,13 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
     const deadline = Date.now() + 20 * 60000;
     recorder.info('覆盖补录开始：群 ' + getGroupName(gid) + '(' + gid + ')，目标 ' + days + ' 天，待补 ' + gaps.length + ' 段');
     let pages = 0, inserted = 0, skipped = 0, invalidTotal = 0, gapCount = 0, rawTotal = 0, boundary = false;
-    const mark = (from, to) => {
+    const mark = (from, to, source = 'backfill') => {
       if (!(from < to)) return;
       const mFrom = Math.max(from, metricsFrom), mTo = Math.min(to, now);
-      if (mFrom < mTo) recorder.store.addCoverage(gidNumber, 'metrics', mFrom, mTo, 'backfill');
+      if (mFrom < mTo) recorder.store.addCoverage(gidNumber, 'metrics', mFrom, mTo, source);
       if (retainText) {
         const tFrom = Math.max(from, textFrom), tTo = Math.min(to, now);
-        if (tFrom < tTo) recorder.store.addCoverage(gidNumber, 'text', tFrom, tTo, 'backfill');
+        if (tFrom < tTo) recorder.store.addCoverage(gidNumber, 'text', tFrom, tTo, source);
       }
     };
     for (let gapIndex = 0; gapIndex < gaps.length; gapIndex++) {
@@ -282,8 +282,22 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
         if (!Array.isArray(history)) throw new Error('历史接口未返回消息列表');
         rawTotal += history.length;
         const pageTimes = history.map(item => Number(item.time)).filter(Number.isFinite);
+        const pageNewest = pageTimes.length ? Math.max(...pageTimes) : 0;
         const pageRange = pageTimes.length ? new Date(Math.min(...pageTimes) * 1000).toLocaleString('zh-CN') +
           ' → ' + new Date(Math.max(...pageTimes) * 1000).toLocaleString('zh-CN') : '未知';
+        if (pageNewest && pageNewest < gap.from) {
+          if (Math.floor(Date.now() / 1000) - gap.to <= 3600) {
+            mark(gap.from, gap.to, 'empty');
+            recorder.store.clearGapScan(gidNumber, gap.to);
+            recorder.info('群 ' + getGroupName(gid) + '(' + gid + ') 历史页最新 ' +
+              new Date(pageNewest * 1000).toLocaleString('zh-CN') + ' 早于区间下界，近期空洞无消息，标记为空覆盖');
+          } else {
+            recorder.info('群 ' + getGroupName(gid) + '(' + gid + ') 历史页最新 ' +
+              new Date(pageNewest * 1000).toLocaleString('zh-CN') + ' 早于区间下界，保留空洞');
+          }
+          done = true;
+          break;
+        }
         if (Boolean(canRetainText(config, gidNumber)) !== retainText) throw new Error('正文采集设置已改变，请按新设置继续补录');
         const rows = [];
         let oldest = Infinity, nextOrder = Infinity, nextAnchor = null, invalid = 0;

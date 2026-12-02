@@ -55,10 +55,14 @@ export function scheduleBackfill(bot, recorder, pause = delay) {
         current = state;
       }
       const { gid, self, resume } = state;
-      const days = Math.min(config.messageStatsBackfillDays || config.messageStatsRetentionDays,
-        config.messageStatsRetentionDays);
+      const configuredAutoDays = Number(config.messageStatsAutoBackfillDays);
+      const fallbackDays = Number(config.messageStatsBackfillDays);
+      const targetDays = configuredAutoDays > 0 ? configuredAutoDays :
+        (fallbackDays > 0 ? fallbackDays : config.messageStatsRetentionDays);
+      const days = Math.min(targetDays, config.messageStatsRetentionDays);
       const group = bot[self]?.pickGroup(gid) ?? bot.pickGroup(gid);
-      recorder.info('自动发言补录开始：群 ' + getGroupName(gid) + '(' + gid + ')，固定在当前群连续翻页');
+      recorder.info('自动发言补录开始：群 ' + getGroupName(gid) + '(' + gid + ')，回溯 ' + days +
+        ' 天，固定在当前群连续翻页');
       try {
         const result = await backfillCoverage(recorder, group, gid, self, days, pause,
           { maxPages: 200, minFrom: resume });

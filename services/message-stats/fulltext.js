@@ -1,13 +1,14 @@
 /*
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
- * @Date: 2026-12-01 18:40:17
+ * @Date: 2026-12-01 18:40:00
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-01 19:07:25
+ * @LastEditTime: 2026-12-02 22:02:15
  * @FilePath: /kh-plugin/services/message-stats/fulltext.js
  * @Description: 
  * 
  * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
  */
+
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
@@ -15,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 
 export const FULLTEXT_VERSION = 1;
 export const FULLTEXT_HASH = '80b1ebbe06e4b82199be901e7a94b8117f9aa3b9cb54bc298608e41e3b68011a';
-export const FULLTEXT_PATH = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../tests/fulltext.txt');
+export const FULLTEXT_PATH = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../data/fulltext.txt');
 
 const CACHE_MS = 5000;
 let override;

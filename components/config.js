@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-08-12 18:26:02
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-01 20:17:10
+ * @LastEditTime: 2026-12-02 22:43:39
  * @FilePath: /kh-plugin/components/config.js
  * @Description: 配置文件管理
  * 
@@ -72,6 +72,7 @@ export const defaultConfig = Object.freeze({
   messageStatsRollup: false,
   messageStatsHourlyDays: 180,
   messageStatsBackfillDays: 0,
+  messageStatsAutoBackfillDays: 30,
   messageStatsBackfill: 'manual',
   linkedGroups: [],
   maxSaveLength: 100,
@@ -101,7 +102,7 @@ export const defaultConfig = Object.freeze({
 const configFields = Object.freeze(Object.keys(defaultConfig));
 const hiddenTextFields = new Set(['messageStatsRetainText', 'messageStatsTextGroups', 'messageStatsTextRetentionDays', 'messageStatsTextPerUser']);
 const numericFields = new Set(['maxSaveLength', 'maxRenderLength', 'reverseHistoryThreshold', 'maxNotifyRenderLength', 'monitorCD', 'rankLimit', 'renderScale',
-  'messageStatsRetentionDays', 'messageStatsTextRetentionDays', 'messageStatsTextPerUser', 'messageStatsHourlyDays', 'messageStatsBackfillDays']);
+  'messageStatsRetentionDays', 'messageStatsTextRetentionDays', 'messageStatsTextPerUser', 'messageStatsHourlyDays', 'messageStatsBackfillDays', 'messageStatsAutoBackfillDays']);
 const arrayFields = new Set(['linkedGroups', 'autoUpdateGroups', 'notifyGroups', 'leaveNoticeGroups', 'groupWhitelist', 'groupBlacklist', 'userBlacklist', 'divingGroups',
   'messageStatsExcludeGroups', 'messageStatsTextGroups']);
 const header = `# =======================================
@@ -150,6 +151,7 @@ function normalizeStatsConfig(config) {
   }
   if (typeof config.messageStatsRollup !== 'boolean' || !Number.isSafeInteger(config.messageStatsHourlyDays) || config.messageStatsHourlyDays < 1) throw Error('长期趋势配置无效');
   if (!Number.isSafeInteger(config.messageStatsBackfillDays) || config.messageStatsBackfillDays < 0) throw new Error('补录天数须为非负整数');
+  if (!Number.isSafeInteger(config.messageStatsAutoBackfillDays) || config.messageStatsAutoBackfillDays < 0) throw new Error('自动补录天数须为非负整数');
   if (!['off', 'manual', 'on'].includes(config.messageStatsBackfill)) throw new Error('补录模式无效');
   if (!['off', 'admin', 'master'].includes(messageStatsOthersDetail)) throw new Error('无效的他人统计查询权限');
   if (!Array.isArray(messageStatsTextGroups) || messageStatsTextGroups.some(id =>
@@ -164,6 +166,7 @@ function normalizeStatsConfig(config) {
     messageStatsEnabled, messageStatsRetentionDays, messageStatsRetainText, messageStatsTextRetentionDays,
     messageStatsRollup: config.messageStatsRollup, messageStatsHourlyDays: config.messageStatsHourlyDays,
     messageStatsBackfill: config.messageStatsBackfill, messageStatsBackfillDays: config.messageStatsBackfillDays,
+    messageStatsAutoBackfillDays: config.messageStatsAutoBackfillDays,
     messageStatsTextPerUser, messageStatsOthersDetail, messageStatsTextGroups: [...new Set(messageStatsTextGroups.map(Number))],
     messageStatsExcludeGroups: [...new Set(messageStatsExcludeGroups.map(Number))]
   };

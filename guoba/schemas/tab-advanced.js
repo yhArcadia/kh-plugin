@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-09-01 19:25:44
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-01 20:14:04
+ * @LastEditTime: 2026-12-02 22:44:16
  * @FilePath: /kh-plugin/guoba/schemas/tab-advanced.js
  * @Description: 进阶配置页面
  * 
@@ -19,7 +19,7 @@ export default [
   },
   {
     field: 'messageStatsRetainText', label: '保存消息正文', component: 'Switch',
-    bottomHelpMessage: '仅在承诺文件有效时显示；关闭后停止新增正文。'
+    bottomHelpMessage: '仅在承诺文件有效时显示；关闭后停止新增正文'
   },
   {
     field: 'messageStatsTextGroups', label: '保存正文的群', component: 'GSelectGroup',
@@ -32,12 +32,14 @@ export default [
   }, {
     field: 'messageStatsHourlyDays', label: '小时汇总保留天数', component: 'InputNumber', componentProps: { min: 1, precision: 0 }
   }, {
-    field: 'messageStatsBackfillDays', label: '默认回溯天数', component: 'InputNumber',
+    field: 'messageStatsAutoBackfillDays', label: '自动补录回溯天数', component: 'InputNumber',
+    componentProps: { min: 0, precision: 0 }, bottomHelpMessage: '初始默认 30 天；0 表示沿用默认回溯天数，默认回溯天数也为 0 时采用指标保留期。'
+  }, {
+    field: 'messageStatsBackfillDays', label: '手动/默认回溯天数', component: 'InputNumber',
     componentProps: { min: 0, precision: 0 }, bottomHelpMessage: '0 表示采用指标保留期。'
   }, {
     field: 'messageStatsBackfill', label: '历史补录模式', component: 'Select',
-    componentProps: { options: [{ label: '仅手动', value: 'manual' }, { label: '自动', value: 'on' }, { label: '关闭', value: 'off' }] },
-    bottomHelpMessage: '开启自动补录后，BOt启动120秒后会自动拉取历史消息，频繁拉取有风控风险，请谨慎开启。'
+    componentProps: { options: [{ label: '仅手动', value: 'manual' }, { label: '自动', value: 'on' }, { label: '关闭', value: 'off' }] }
   }, {
     field: 'messageStatsOthersDetail', label: '查看他人发言统计', component: 'Select',
     componentProps: { options: [{ label: '禁止', value: 'off' }, { label: '群管理和 Bot 主人', value: 'admin' }, { label: '仅 Bot 主人', value: 'master' }] }
