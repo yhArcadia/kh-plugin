@@ -150,6 +150,7 @@ export class MessageStats extends plugin {
     const trend = /^#?发言趋势/.test(e.msg);
     const heatmap = /^#?发言热力图/.test(e.msg);
     const ranking = /^#?群发言榜/.test(e.msg);
+    const directToGroup = heatmap || /^#?发言统计/.test(e.msg);
     try {
       let msg = e.msg;
       if (trend) msg=msg.replace(/^#?发言趋势/,'#发言统计 ');
@@ -163,6 +164,23 @@ export class MessageStats extends plugin {
     }
     catch (err) { await e.reply(err.message); return true; }
     if (!isGroupAllowed(request.groupId, config)) { await e.reply('该群不在插件允许范围'); return true; }
+    const send = async payload => {
+      if (directToGroup) {
+        if (e.message_type === 'group' && Number(e.group_id) === Number(request.groupId)) {
+          return e.reply(payload);
+        }
+        try {
+          await e.bot.pickGroup(request.groupId).sendMsg(payload);
+          return;
+        } catch (err) {
+          await e.reply('发送到目标群失败，请确认 Bot 仍在群内');
+          return;
+        }
+      }
+      if (request.privateReply && e.message_type !== 'private') {
+        await e.bot.pickFriend(e.user_id).sendMsg(payload);
+      } else await e.reply(payload);
+    };
     if (running >= 2) { await e.reply('发言统计正在查询，请稍后再试'); return true; }
     running++;
     try {
@@ -174,7 +192,8 @@ export class MessageStats extends plugin {
           ? '长期趋势未开启：请主人在锅巴开启「长期发言趋势」（messageStatsRollup: true）后重试'
           : '暂无记录';
         const reply = heading + '\n' + (lines.join('\n') || empty);
-        if (request.privateReply && e.message_type !== 'private') {
+        if (directToGroup) await send(reply);
+        else if (request.privateReply && e.message_type !== 'private') {
           try { await e.bot.pickFriend(e.user_id).sendMsg(reply); } catch { await e.reply('私发统计失败'); }
         } else await e.reply(reply);
         return true;
@@ -215,7 +234,8 @@ export class MessageStats extends plugin {
         if (image) response = image;
       } catch (err) { log.w('发言概览卡降级为文字', err); }
       finally { clearTimeout(timer); }
-      if (request.privateReply && e.message_type !== 'private') {
+      if (directToGroup) await send(response);
+      else if (request.privateReply && e.message_type !== 'private') {
         try {
           const result = await e.bot.pickFriend(e.user_id).sendMsg(response);
           if (!result) throw new Error('私发未确认');
