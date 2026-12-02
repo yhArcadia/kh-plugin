@@ -20,7 +20,7 @@ import {
 
 let running = false;
 
-function historyPage(group, seq, timeoutMs = 20000) {
+function historyPage(group, seq, timeoutMs = 45000) {
   return new Promise((resolve, reject) => {
     let settled = false;
     const timer = setTimeout(() => {
@@ -225,6 +225,7 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
       }
       let anchor = anchors.shift() ?? null;
       let anchorResets = 0;
+      let timeoutRetries = 0;
       let latestTried = false;
       let beforeOrder = Infinity;
       let done = false;
@@ -239,11 +240,17 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
         let history;
         for (;;) {
           try {
-            history = await historyPage(group, anchor, options.historyTimeout ?? 20000);
+            history = await historyPage(group, anchor, options.historyTimeout ?? 45000);
             break;
           } catch (err) {
+            if (err?.code === 'HISTORY_TIMEOUT' && timeoutRetries < (options.historyRetries ?? 1)) {
+              timeoutRetries++;
+              recorder.info('群 ' + getGroupName(gid) + '(' + gid + ') 第 ' + (pages + 1) + ' 页超时，稍后重试');
+              await pause(historyDelay());
+              continue;
+            }
             if (anchor && /不存在|not\s*found|not\s*exist/i.test(String(err?.message ?? err?.errstr ?? err))) {
-              if (anchors.length && anchorResets < 2) {
+              if (anchors.length) {
                 anchorResets++;
                 recorder.info('补录断点已失效，尝试邻近锚点：群 ' + getGroupName(gid) + '(' + gid + ')');
                 await pause(historyDelay());
