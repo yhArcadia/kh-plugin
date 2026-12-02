@@ -68,7 +68,7 @@ export function scheduleBackfill(bot, recorder, pause = delay) {
       startRound();
       const deadline = Date.now() + ROUND_BUDGET_MS;
       const seen = new Set();
-      let handled = 0;
+      let handled = 0, busy = false;
       while (!stopped && !isCooling() && config.messageStatsBackfill === 'on' && Date.now() < deadline) {
         const available = groups().filter(state => permitted(state.gid) && !isBlocked(state.gid));
         if (!available.length) break;
@@ -92,15 +92,21 @@ export function scheduleBackfill(bot, recorder, pause = delay) {
           await backfillCoverage(recorder, group, gid, self, days, pause,
             { maxPages: 200, minFrom: resume });
         } catch (err) {
-          recorder.log('群 ' + getGroupName(gid) + '(' + gid + ')' + ' 自动补录未完成：' + err.message);
-          if (err?.code !== 'BACKFILL_COOLDOWN' && err?.code !== 'BACKFILL_QUARANTINE') failGroup(gid);
-          if (err?.code === 'BACKFILL_COOLDOWN' || isCooling()) {
-            recorder.log('补录已进入冷却，本轮停止');
+          if (err?.code === 'BACKFILL_BUSY') {
+            recorder.info('群 ' + getGroupName(gid) + '(' + gid + ') 自动补录暂停：已有补录任务，结束本轮');
+            busy = true;
+          } else {
+            recorder.log('群 ' + getGroupName(gid) + '(' + gid + ')' + ' 自动补录未完成：' + err.message);
+            if (err?.code !== 'BACKFILL_COOLDOWN' && err?.code !== 'BACKFILL_QUARANTINE') failGroup(gid);
+            if (err?.code === 'BACKFILL_COOLDOWN' || isCooling()) {
+              recorder.log('补录已进入冷却，本轮停止');
+            }
           }
         } finally {
           moveToEnd(gid);
           handled++;
         }
+        if (busy) break;
         if (Date.now() < deadline && !isCooling() && config.messageStatsBackfill === 'on') {
           await pause(historyDelay());
         }

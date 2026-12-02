@@ -51,7 +51,11 @@ function sequence(value) {
 }
 
 export async function backfillGroup(recorder, group, gid, self, days, pause = wait, task = null) {
-  if (running) throw new Error('已有补录任务正在执行');
+  if (running) {
+    const err = new Error('已有补录任务正在执行');
+    err.code = 'BACKFILL_BUSY';
+    throw err;
+  }
   if (!recorder || typeof group?.getChatHistory !== 'function' || !self) throw new Error('当前账号或协议不支持群历史');
   const { config } = recorder;
   if (!Number.isSafeInteger(days) || days < 1 || days > config.messageStatsRetentionDays) throw new Error('天数须在指标保留期以内');
@@ -173,7 +177,11 @@ export async function backfillGroup(recorder, group, gid, self, days, pause = wa
 }
 
 export async function backfillCoverage(recorder, group, gid, self, days, pause = wait, options = {}) {
-  if (running) throw new Error('已有补录任务正在执行');
+  if (running) {
+    const err = new Error('已有补录任务正在执行');
+    err.code = 'BACKFILL_BUSY';
+    throw err;
+  }
   if (!recorder || typeof group?.getChatHistory !== 'function' || !self) throw new Error('当前账号或协议不支持群历史');
   const { config } = recorder;
   if (!Number.isSafeInteger(days) || days < 1 || days > config.messageStatsRetentionDays) throw new Error('天数须在指标保留期以内');
