@@ -13,7 +13,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { canRetainText } from './event.js';
 import { backfillCoverage } from './backfill.js';
 import { getGroupName } from '../../utils/group-name.js';
-import { initHistoryGuard, startRound, isCooling, isBlocked, fail as failGroup } from './history-guard.js';
+import { initHistoryGuard, startRound, isCooling, isBlocked, historyDelay, fail as failGroup } from './history-guard.js';
 
 const ROUND_BUDGET_MS = 20 * 60000;
 
@@ -100,6 +100,9 @@ export function scheduleBackfill(bot, recorder, pause = delay) {
         } finally {
           moveToEnd(gid);
           handled++;
+        }
+        if (Date.now() < deadline && !isCooling() && config.messageStatsBackfill === 'on') {
+          await pause(historyDelay());
         }
       }
       recorder.info('自动发言补录本轮结束，处理 ' + handled + ' 个群');

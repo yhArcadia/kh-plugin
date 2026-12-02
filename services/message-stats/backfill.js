@@ -195,7 +195,7 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
       now - config.messageStatsRetentionDays * 86400, minFrom) : now;
     const metricsGaps = gapsFor(metricsFrom, now, coverageRows(recorder.store, gidNumber, 'metrics', now));
     const textGaps = retainText ? gapsFor(textFrom, now, coverageRows(recorder.store, gidNumber, 'text', now)) : [];
-    const gaps = unionGaps(metricsGaps, textGaps).sort((a, b) => b.to - a.to);
+    let gaps = unionGaps(metricsGaps, textGaps).sort((a, b) => b.to - a.to);
     if (!gaps.length) {
       return '目标范围已全部覆盖（' + new Date(metricsFrom * 1000).toLocaleString('zh-CN') + ' 至 ' +
         new Date(now * 1000).toLocaleString('zh-CN') + '），无需补录';
@@ -213,7 +213,38 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
         if (tFrom < tTo) recorder.store.addCoverage(gidNumber, 'text', tFrom, tTo, source);
       }
     };
-    for (let gapIndex = 0; gapIndex < gaps.length; gapIndex++) {
+    // 近期多个小空洞常常来自同一批 live 断线。先共用一次最新页判空，
+    // 避免为每个几秒的空洞重复拉同一页 99 条消息。
+    const recentGaps = gaps.filter(item => now - item.to <= 3600);
+    if (recentGaps.length >= 2 && pages < maxPages && Date.now() < deadline) {
+      ensureRequest(gidNumber);
+      try {
+        const recentHistory = await historyPage(group, undefined, options.historyTimeout ?? 45000);
+        if (!Array.isArray(recentHistory)) throw new Error('历史接口未返回消息列表');
+        pages++;
+        rawTotal += recentHistory.length;
+        const recentTimes = recentHistory.map(item => Number(item.time)).filter(Number.isFinite);
+        const pageFrom = recentTimes.length ? Math.min(...recentTimes) : 0;
+        const pageTo = recentTimes.length ? Math.max(...recentTimes) : 0;
+        const covered = [];
+        for (const item of recentGaps) {
+          const inside = recentTimes.some(time => time >= item.from && time < item.to);
+          if (!recentTimes.length || pageTo < item.from ||
+            (pageFrom <= item.from && pageTo >= item.to && !inside)) {
+            mark(item.from, item.to, 'empty');
+            recorder.store.clearGapScan(gidNumber, item.to);
+            covered.push(item);
+          }
+        }
+        if (covered.length) {
+          gaps = gaps.filter(item => !covered.includes(item));
+          recorder.info('群 ' + getGroupName(gid) + '(' + gid + ') 近期空洞共用最新页判空，关闭 ' +
+            covered.length + ' 段');
+        }
+      } catch (err) {
+        recorder.log('群 ' + getGroupName(gid) + '(' + gid + ') 近期空洞批量判空失败，逐段处理：' + err.message);
+      }
+    }    for (let gapIndex = 0; gapIndex < gaps.length; gapIndex++) {
       const gap = gaps[gapIndex];
       if (pages >= maxPages || Date.now() >= deadline) break;
       const points = [gap.to, gap.to + 3600, gap.to + 21600, gap.to + 86400, gap.to + 604800]
