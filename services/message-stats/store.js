@@ -151,6 +151,8 @@ export function openStore(DatabaseSync, filename) {
     const deleteLive = db.prepare('DELETE FROM stats_live_session WHERE group_id=? AND kind=? AND self_id=?');
     const findAnchor = db.prepare(`SELECT message_seq FROM messages WHERE group_id=? AND occurred_at>=?
       AND message_seq IS NOT NULL ORDER BY occurred_at ASC LIMIT 1`);
+    const findAnchors = db.prepare(`SELECT message_seq FROM messages WHERE group_id=? AND occurred_at>=?
+      AND message_seq IS NOT NULL ORDER BY occurred_at ASC LIMIT ?`);
     function addCoverage(gid, kind, from, to, source = 'backfill') {
       if (!(from < to)) return;
       transaction(db, () => {
@@ -277,6 +279,7 @@ export function openStore(DatabaseSync, filename) {
       },
       reconcileLive() { for (const row of liveRows.all()) this.closeLive(row); },
       findAnchor(gid, at) { return findAnchor.get(gid, at)?.message_seq ?? null; },
+      findAnchors(gid, at, limit = 4) { return findAnchors.all(gid, at, limit).map(row => row.message_seq); },
       write(rows, config, page) {
         if (config?.messageStatsRollup && !rollups) rollups = transaction(db, () => openRollups(db));
         return transaction(db, () => {

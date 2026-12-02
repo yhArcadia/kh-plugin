@@ -124,7 +124,9 @@ export class MessageStats extends plugin {
 
   async backfill(e) {
     if (!e.isMaster || !e.group_id || isDivingGroup(e, config)) return false;
-    const days = Number(e.msg.match(/(\d+)天$/)?.[1] ?? Math.min(config.messageStatsBackfillDays || Infinity,config.messageStatsRetentionDays));
+    const configuredDays = Number(config.messageStatsBackfillDays);
+    const defaultDays = configuredDays > 0 ? configuredDays : 30;
+    const days = Number(e.msg.match(/(\d+)天$/)?.[1] ?? Math.min(defaultDays, config.messageStatsRetentionDays));
     try {
       const result = await backfillCoverage(currentRecorder(), e.group, e.group_id, e.self_id, days, undefined, {
         onPlan: async gaps => {
