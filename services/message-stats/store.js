@@ -14,7 +14,7 @@ import { canRetainText } from './event.js';
 import { initialSchema, textSchema } from './schema.js';
 import { countColumns } from './event.js';
 
-const columns = ['dedupe_key', 'message_id', 'group_id', 'user_id', 'self_id',
+const columns = ['dedupe_key', 'message_id', 'message_seq', 'group_id', 'user_id', 'self_id',
   'occurred_at', 'local_hour', 'local_date', 'local_month', 'primary_type', 'type_mask',
   'card_kind', 'segment_count', 'text_chars', ...countColumns, 'created_at'];
 
@@ -47,7 +47,7 @@ export function openStore(DatabaseSync, filename) {
   try {
     db.exec('PRAGMA busy_timeout=1000; PRAGMA foreign_keys=ON');
     const { user_version: version } = db.prepare('PRAGMA user_version').get();
-    if (version > 3) throw Object.assign(new Error('统计库版本 ' + version + ' 高于当前版本 3'), { code: 'STATS_SCHEMA' });
+    if (version > 4) throw Object.assign(new Error('统计库版本 ' + version + ' 高于当前版本 4'), { code: 'STATS_SCHEMA' });
     if (!version && db.prepare("SELECT 1 FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' LIMIT 1").get()) {
       throw Object.assign(new Error('统计库包含未识别的旧表，请先核对文件'), { code: 'STATS_SCHEMA' });
     }
@@ -75,6 +75,32 @@ export function openStore(DatabaseSync, filename) {
         db.exec('CREATE INDEX IF NOT EXISTS idx_stats_archived_created ON stats_archived_ids(created_at)');
       }
       db.exec('PRAGMA user_version=3');
+    });
+    if (version < 4) transaction(db, () => {
+      const messageCols = db.prepare('PRAGMA table_info(messages)').all();
+      if (!messageCols.some(col => col.name === 'message_seq')) {
+        db.exec('ALTER TABLE messages ADD COLUMN message_seq INTEGER');
+      }
+      db.exec(`CREATE TABLE IF NOT EXISTS stats_coverage (
+        id INTEGER PRIMARY KEY,
+        group_id INTEGER NOT NULL,
+        kind TEXT NOT NULL,
+        from_at INTEGER NOT NULL,
+        to_at INTEGER NOT NULL,
+        source TEXT NOT NULL DEFAULT 'backfill',
+        updated_at INTEGER NOT NULL,
+        CHECK (from_at < to_at)
+      );
+      CREATE INDEX IF NOT EXISTS idx_stats_coverage_lookup ON stats_coverage(group_id, kind, from_at, to_at);
+      CREATE TABLE IF NOT EXISTS stats_live_session (
+        group_id INTEGER NOT NULL,
+        kind TEXT NOT NULL,
+        self_id TEXT NOT NULL,
+        started_at INTEGER NOT NULL,
+        last_safe_at INTEGER NOT NULL,
+        PRIMARY KEY(group_id, kind, self_id)
+      )`);
+      db.exec('PRAGMA user_version=4');
     });
     const insert = db.prepare('INSERT INTO messages (' + columns.join(', ') + ') VALUES (' +
       columns.map(() => '?').join(', ') + ') ON CONFLICT(dedupe_key) DO NOTHING');
@@ -116,6 +142,30 @@ export function openStore(DatabaseSync, filename) {
     db.exec('CREATE TABLE IF NOT EXISTS stats_maintenance (name TEXT PRIMARY KEY, value TEXT NOT NULL)');
     const getMaintenance = db.prepare('SELECT value FROM stats_maintenance WHERE name=?');
     const setMaintenance = db.prepare('INSERT OR REPLACE INTO stats_maintenance VALUES (?,?)');
+    const coverageRows = db.prepare('SELECT from_at,to_at FROM stats_coverage WHERE group_id=? AND kind=? ORDER BY from_at');
+    const deleteCoverage = db.prepare('DELETE FROM stats_coverage WHERE kind=? AND to_at<=?');
+    const trimCoverage = db.prepare('UPDATE stats_coverage SET from_at=? WHERE kind=? AND from_at<? AND to_at>?');
+    const liveRows = db.prepare('SELECT group_id,kind,self_id,started_at,last_safe_at FROM stats_live_session');
+    const openLive = db.prepare('INSERT OR IGNORE INTO stats_live_session VALUES (?,?,?,?,?)');
+    const heartbeatLive = db.prepare('UPDATE stats_live_session SET last_safe_at=? WHERE group_id=? AND kind=? AND self_id=?');
+    const deleteLive = db.prepare('DELETE FROM stats_live_session WHERE group_id=? AND kind=? AND self_id=?');
+    const findAnchor = db.prepare(`SELECT message_seq FROM messages WHERE group_id=? AND occurred_at>=?
+      AND message_seq IS NOT NULL ORDER BY occurred_at ASC LIMIT 1`);
+    function addCoverage(gid, kind, from, to, source = 'backfill') {
+      if (!(from < to)) return;
+      transaction(db, () => {
+        const rows = db.prepare(`SELECT id,from_at,to_at FROM stats_coverage
+          WHERE group_id=? AND kind=? AND from_at<=? AND to_at>=?`).all(gid, kind, to, from);
+        let low = from, high = to;
+        for (const row of rows) {
+          low = Math.min(low, row.from_at);
+          high = Math.max(high, row.to_at);
+          db.prepare('DELETE FROM stats_coverage WHERE id=?').run(row.id);
+        }
+        db.prepare('INSERT INTO stats_coverage (group_id,kind,from_at,to_at,source,updated_at) VALUES (?,?,?,?,?,?)')
+          .run(gid, kind, low, high, source, Math.floor(Date.now() / 1000));
+      });
+    }
     let rollups;
     if (db.prepare("SELECT 1 FROM sqlite_master WHERE name='stats_daily'").get()) rollups = openRollups(db);
     let cursor = [0, 0];
@@ -204,6 +254,29 @@ export function openStore(DatabaseSync, filename) {
       resetProgress(gid, self, days) { finish.run(gid, self, days); },
       maintenance(name) { return getMaintenance.get(name)?.value ?? null; },
       setMaintenance(name, value) { setMaintenance.run(name, String(value)); },
+      coverage(gid, kind) { return coverageRows.all(gid, kind); },
+      pruneCoverage(now, config) {
+        const metrics = now - config.messageStatsRetentionDays * 86400;
+        const text = now - (config.messageStatsTextRetentionDays || 0) * 86400;
+        transaction(db, () => {
+          deleteCoverage.run('metrics', metrics);
+          trimCoverage.run(metrics, 'metrics', metrics, metrics);
+          if (text < now) {
+            deleteCoverage.run('text', text);
+            trimCoverage.run(text, 'text', text, text);
+          }
+        });
+      },
+      addCoverage(gid, kind, from, to, source) { addCoverage(gid, kind, from, to, source); },
+      liveSessions() { return liveRows.all(); },
+      openLive(gid, kind, self, now) { openLive.run(gid, kind, String(self), now, now); },
+      heartbeatLive(gid, kind, self, now) { heartbeatLive.run(now, gid, kind, String(self)); },
+      closeLive(row, end = row.last_safe_at) {
+        if (end > row.started_at) addCoverage(row.group_id, row.kind, row.started_at, end, 'live');
+        deleteLive.run(row.group_id, row.kind, row.self_id);
+      },
+      reconcileLive() { for (const row of liveRows.all()) this.closeLive(row); },
+      findAnchor(gid, at) { return findAnchor.get(gid, at)?.message_seq ?? null; },
       write(rows, config, page) {
         if (config?.messageStatsRollup && !rollups) rollups = transaction(db, () => openRollups(db));
         return transaction(db, () => {

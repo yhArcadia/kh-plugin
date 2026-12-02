@@ -18,7 +18,7 @@ import { headsDir, pluginRoot, statsDbPath } from '../components/paths.js';
 import { isDivingGroup, isGroupAllowed } from '../utils/group-policy.js';
 import { log } from '../utils/logger.js';
 import { parseQuery } from '../services/message-stats/query.js';
-import { backfillGroup } from '../services/message-stats/backfill.js';
+import { backfillCoverage } from '../services/message-stats/backfill.js';
 import { isFulltextEnabled } from '../services/message-stats/fulltext.js';
 import { currentRecorder, readStats } from '../services/message-stats/listener.js';
 
@@ -126,7 +126,7 @@ export class MessageStats extends plugin {
     if (!e.isMaster || !e.group_id || isDivingGroup(e, config)) return false;
     const days = Number(e.msg.match(/(\d+)天$/)?.[1] ?? Math.min(config.messageStatsBackfillDays || Infinity,config.messageStatsRetentionDays));
     try {
-      const result = await backfillGroup(currentRecorder(), e.group, e.group_id, e.self_id, days);
+      const result = await backfillCoverage(currentRecorder(), e.group, e.group_id, e.self_id, days);
       await e.reply(result);
     } catch (err) {
       log.w('群发言补录未完成', err);

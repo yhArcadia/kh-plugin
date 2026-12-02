@@ -283,6 +283,7 @@ export class MessageRecorder {
           this.cleanupTimer = setTimeout(() => this.clean(), 50).unref();
           return;
         }
+        this.store.pruneCoverage(now, this.config);
         const removed = this.cleanupDeleted;
         this.cleanupDeleted = 0;
         if (removed) {

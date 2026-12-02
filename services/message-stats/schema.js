@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS messages (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   dedupe_key TEXT,
   message_id TEXT,
+  message_seq INTEGER,
   group_id INTEGER NOT NULL,
   user_id  INTEGER NOT NULL,
   self_id  INTEGER,
@@ -71,6 +72,27 @@ CREATE INDEX IF NOT EXISTS idx_messages_group_time ON messages(group_id, occurre
 CREATE INDEX IF NOT EXISTS idx_messages_hour  ON messages(group_id, local_hour);
 CREATE INDEX IF NOT EXISTS idx_messages_month ON messages(group_id, local_month);
 CREATE INDEX IF NOT EXISTS idx_messages_time ON messages(occurred_at);
+
+CREATE TABLE IF NOT EXISTS stats_coverage (
+  id INTEGER PRIMARY KEY,
+  group_id INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  from_at INTEGER NOT NULL,
+  to_at INTEGER NOT NULL,
+  source TEXT NOT NULL DEFAULT 'backfill',
+  updated_at INTEGER NOT NULL,
+  CHECK (from_at < to_at)
+);
+CREATE INDEX IF NOT EXISTS idx_stats_coverage_lookup ON stats_coverage(group_id, kind, from_at, to_at);
+
+CREATE TABLE IF NOT EXISTS stats_live_session (
+  group_id INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  self_id TEXT NOT NULL,
+  started_at INTEGER NOT NULL,
+  last_safe_at INTEGER NOT NULL,
+  PRIMARY KEY(group_id, kind, self_id)
+);
 `;
 
 export const textSchema = `

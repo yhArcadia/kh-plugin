@@ -65,6 +65,9 @@ export function normalizeGroupMessage(e, config, isGroupAllowed) {
   const local_date = local_month * 100 + date.getUTCDate();
   const message_id = typeof e.message_id === 'string' && e.message_id.length > 0
     ? e.message_id : Number.isSafeInteger(e.message_id) ? String(e.message_id) : null;
+  const seqNumber = typeof e.message_seq === 'number' || (typeof e.message_seq === 'string' && /^-?\d+$/.test(e.message_seq))
+    ? Number(e.message_seq) : null;
+  const message_seq = Number.isSafeInteger(seqNumber) && seqNumber !== 0 ? seqNumber : null;
   const segments = Array.isArray(e.message) ? e.message : [e.message];
   const counts = Object.fromEntries(countColumns.map(column => [column, 0]));
   let type_mask = 0;
@@ -82,7 +85,7 @@ export function normalizeGroupMessage(e, config, isGroupAllowed) {
   const primary_type = priority.find(type => type_mask & (type === 'card' ? 8192 : types[type][0])) || 'other';
   const str = value => typeof value === 'string' && value.length ? value : null;
   return {
-    group_id, user_id, self_id, message_id, dedupe_key: message_id === null ? null : 'mid:' + group_id + ':' + message_id,
+    group_id, user_id, self_id, message_id, message_seq, dedupe_key: message_id === null ? null : 'mid:' + group_id + ':' + message_id,
     ...(message_id !== null && text && canRetainText(config, group_id) ? { text } : {}),
     occurred_at, local_month, local_date, local_hour: local_date * 100 + date.getUTCHours(),
     primary_type, type_mask, card_kind, text_chars: Array.from(text.trim()).length,

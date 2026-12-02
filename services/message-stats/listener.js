@@ -10,8 +10,10 @@
  */
 
 import { scheduleBackfill } from './history-scheduler.js';
+import { startLiveCoverage } from './live.js';
 import { canRetainText } from './event.js';
 import { initHistoryGuard, snapshot as backfillSnapshot } from './history-guard.js';
+import { coverageRows, gapsFor } from './coverage.js';
 import { MessageRecorder } from './recorder.js';
 import { Worker } from 'node:worker_threads';
 
@@ -63,6 +65,14 @@ export async function messageStatsStatus(gid) {
     try {
       initHistoryGuard(recorder.store);
       const guard = backfillSnapshot();
+      const live = recorder.store.liveSessions();
+      const now = Math.floor(Date.now() / 1000);
+      const activeLive = live.filter(row => now - Number(row.last_safe_at) <= 120);
+      lines.push('实时覆盖：' + new Set(activeLive.map(row => Number(row.group_id))).size + ' 个群');
+      if (gid) {
+        const gaps = gapsFor(now - 30 * 86400, now, coverageRows(recorder.store, Number(gid), 'metrics', now));
+        lines.push('近 30 天覆盖：' + (gaps.length ? '待补 ' + gaps.length + ' 段' : '已覆盖'));
+      }
       const guardText = '补录请求：本轮 ' + guard.requestsRound + ' · 今日 ' + guard.requestsToday +
         (guard.cooling ? ' · 冷却中至 ' + new Date(guard.until).toLocaleString('zh-CN') : '') +
         (guard.quarantined ? ' · 隔离 ' + guard.quarantined + ' 群' : '');
@@ -129,7 +139,13 @@ export function registerMessageStats(bot, options) {
   else bot.once('online', start);
 
   const stopHistory = scheduleBackfill(bot, recorder);
-  const close = () => { stopHistory(); recorder.close(); };
+  const stopLive = startLiveCoverage(bot, recorder);
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    stopHistory(); stopLive(); recorder.close();
+  };
   process.once('exit', close);
   if (process.listenerCount('SIGINT') === 0) {
     process.once('SIGINT', () => {
