@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-11-30 20:40:36
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-02 19:46:11
+ * @LastEditTime: 2026-11-30 22:39:25
  * @FilePath: /kh-plugin/services/message-stats/backfill.js
  * @Description: 
  * 
@@ -202,7 +202,7 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
     }
     if (typeof options.onPlan === 'function') await options.onPlan(gaps);
     const deadline = Date.now() + 20 * 60000;
-    recorder.info('补录开始：群 ' + getGroupName(gid) + '(' + gid + ')，目标 ' + days + ' 天，待补 ' + gaps.length + ' 段');
+    recorder.info('覆盖补录开始：群 ' + getGroupName(gid) + '(' + gid + ')，目标 ' + days + ' 天，待补 ' + gaps.length + ' 段');
     let pages = 0, inserted = 0, skipped = 0, invalidTotal = 0, gapCount = 0;
     const mark = (from, to) => {
       if (!(from < to)) return;
@@ -222,6 +222,10 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
       gapCount++;
       while (pages < maxPages && Date.now() < deadline) {
         if (!allowed()) throw new Error('采集状态已改变');
+        const pageNo = pages + 1;
+        recorder.info('群 ' + getGroupName(gid) + '(' + gid + ') 补录第 ' + pageNo +
+          ' 页请求中，目标区间 ' + new Date(gap.from * 1000).toLocaleString('zh-CN') +
+          ' → ' + new Date(gap.to * 1000).toLocaleString('zh-CN'));
         ensureRequest(gidNumber);
         let history;
         for (;;) {
@@ -240,6 +244,7 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
           }
         }
         pages++;
+        let pageInserted = 0;
         if (!Array.isArray(history)) throw new Error('历史接口未返回消息列表');
         if (Boolean(canRetainText(config, gidNumber)) !== retainText) throw new Error('正文采集设置已改变，请按新设置继续补录');
         const rows = [];
@@ -268,8 +273,13 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
         if (history.length && nextOrder >= beforeOrder && !onlyAnchor) throw new Error('历史页没有更早的群序号，已保留覆盖断点');
         if (history.length) beforeOrder = nextOrder;
         if (onlyAnchor) { mark(gap.from, gap.to); done = true; break; }
-        if (rows.length) inserted += recorder.store.write(rows, config).inserted;
+        if (rows.length) {
+          pageInserted = recorder.store.write(rows, config).inserted;
+          inserted += pageInserted;
+        }
         invalidTotal += invalid;
+        recorder.info('群 ' + getGroupName(gid) + '(' + gid + ') 补录第 ' + pageNo +
+          ' 页完成，本页新增指标 ' + pageInserted + ' 条，坏数据 ' + invalid + ' 条');
         if (!history.length || oldest < gap.from) {
           mark(gap.from, gap.to);
           done = true;
