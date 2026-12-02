@@ -1,7 +1,35 @@
+/*
+ * @Author: 渔火Arcadia  https://github.com/yhArcadia
+ * @Date: 2026-12-02 17:25:20
+ * @LastEditors: 渔火Arcadia
+ * @LastEditTime: 2026-12-02 19:25:14
+ * @FilePath: /kh-plugin/services/message-stats/live.js
+ * @Description: 
+ * 
+ * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
+ */
+
 import { canRetainText } from './event.js';
 
+export class ProbeNotReadyError extends Error {
+  constructor(message = '协议端尚未连接') {
+    super(message);
+    this.name = 'ProbeNotReadyError';
+    this.code = 'PROBE_NOT_READY';
+  }
+}
+
+export class ProbeUnsupportedError extends Error {
+  constructor(message = '协议端不支持 get_group_list 探测') {
+    super(message);
+    this.name = 'ProbeUnsupportedError';
+    this.code = 'PROBE_UNSUPPORTED';
+  }
+}
+
 export async function probeGroups(bot, timeout = 5000) {
-  if (typeof bot?.sendApi !== 'function') throw new Error('协议端不支持 get_group_list 探测');
+  if (!Array.isArray(bot?.uin) || bot.uin.length === 0) throw new ProbeNotReadyError();
+  if (typeof bot.sendApi !== 'function') throw new ProbeUnsupportedError();
   let timer;
   try {
     const result = await Promise.race([
@@ -23,8 +51,13 @@ export function startLiveCoverage(bot, recorder, options = {}) {
   const idleProbeMs = options.idleProbeMs ?? 5 * 60_000;
   const maxProbeMs = options.maxProbeMs ?? 30 * 60_000;
   const timeout = options.timeout ?? 5_000;
-  const self = String(Array.isArray(bot?.uin) ? bot.uin[0] : bot?.uin ?? 'live');
+  const retryNotReadyMs = options.retryNotReadyMs ?? 3_000;
+  const selfId = () => {
+    const uin = Array.isArray(bot?.uin) ? bot.uin[0] : bot?.uin;
+    return uin === undefined || uin === null || String(uin) === '' ? 'live' : String(uin);
+  };
   const probe = options.probe ?? (() => probeGroups(bot, timeout));
+  const hasAccount = Array.isArray(bot?.uin) ? bot.uin.length > 0 : Boolean(bot?.uin);
   let stopped = false, timer = null, running = false, warned = false, initialized = false;
   let lastEventAt = 0, lastProbeAt = 0, nextProbeAt = 0;
 
@@ -87,6 +120,11 @@ export function startLiveCoverage(bot, recorder, options = {}) {
         online = await probe();
       } catch (err) {
         closeAll(true);
+        if (err?.code === 'PROBE_NOT_READY') {
+          // 协议端还没就绪：静默短重试，不发 WARN、不进入 5 分钟退避。
+          nextProbeAt = Date.now() + retryNotReadyMs;
+          return;
+        }
         nextProbeAt = Date.now() + idleProbeMs;
         if (!warned) {
           warned = true;
@@ -104,6 +142,7 @@ export function startLiveCoverage(bot, recorder, options = {}) {
       }
       for (const gid of online) {
         if (!eligible(gid)) continue;
+        const self = selfId();
         recorder.store.openLive(gid, 'metrics', self, nowSeconds);
         recorder.store.heartbeatLive(gid, 'metrics', self, nowSeconds);
         if (canRetainText(recorder.config, gid)) {
@@ -113,7 +152,10 @@ export function startLiveCoverage(bot, recorder, options = {}) {
       }
     } finally {
       running = false;
-      if (!stopped) timer = setTimeout(tick, checkInterval).unref();
+      if (!stopped) {
+        const wait = nextProbeAt > Date.now() ? Math.min(checkInterval, Math.max(1000, nextProbeAt - Date.now())) : checkInterval;
+        timer = setTimeout(tick, wait).unref();
+      }
     }
   }
 
@@ -132,7 +174,10 @@ export function startLiveCoverage(bot, recorder, options = {}) {
   bot.on('disconnect', disconnect);
   bot.on('offline', disconnect);
   bot.on('kh.messageStatsConfigChanged', changed);
-  timer = setTimeout(tick, options.initialDelay ?? 5000).unref();
+  // 协议端还没就绪时不在固定 5 秒后抢跑；等 connect 事件，已就绪才做首次探针。
+  if (hasAccount && typeof bot?.sendApi === 'function') {
+    timer = setTimeout(tick, options.initialDelay ?? 1000).unref();
+  }
 
   return () => {
     if (stopped) return;

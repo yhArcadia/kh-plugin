@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-11-30 20:40:36
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-02 17:39:01
+ * @LastEditTime: 2026-11-30 22:39:25
  * @FilePath: /kh-plugin/services/message-stats/backfill.js
  * @Description: 
  * 
@@ -88,7 +88,7 @@ export async function backfillGroup(recorder, group, gid, self, days, pause = wa
       let oldest = Infinity, nextOrder = Infinity, next, invalid = 0;
       for (const item of history) {
         if (item.group_id != null && Number(item.group_id) !== Number(gid)) throw new Error('历史接口返回了其他群的数据');
-        // 分页锚点/时间/解析失败只跳过该条，并单独计数。
+        // 单条坏数据不能堵死整页：分页锚点/时间/解析失败只跳过该条，并单独计数。
         let order, anchor;
         try {
           // NapCat 的接口按 message_seq（短 ID）取页，群内顺序由 real_seq 决定。
@@ -148,7 +148,7 @@ export async function backfillGroup(recorder, group, gid, self, days, pause = wa
   } finally { running = false; }
 }
 
-export async function backfillCoverage(recorder, group, gid, self, days, pause = wait) {
+export async function backfillCoverage(recorder, group, gid, self, days, pause = wait, options = {}) {
   if (running) throw new Error('已有补录任务正在执行');
   if (!recorder || typeof group?.getChatHistory !== 'function' || !self) throw new Error('当前账号或协议不支持群历史');
   const { config } = recorder;
@@ -163,10 +163,12 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
     if (!allowed()) throw new Error('本群采集未启用或数据库未就绪');
     const gidNumber = Number(gid);
     const now = Math.floor(Date.now() / 1000);
-    const metricsFrom = Math.max(now - days * 86400, now - config.messageStatsRetentionDays * 86400);
+    const minFrom = Number.isSafeInteger(options.minFrom) ? options.minFrom : 0;
+    const maxPages = Number.isSafeInteger(options.maxPages) && options.maxPages > 0 ? options.maxPages : 200;
+    const metricsFrom = Math.max(now - days * 86400, now - config.messageStatsRetentionDays * 86400, minFrom);
     const retainText = canRetainText(config, gidNumber);
     const textFrom = retainText ? Math.max(now - days * 86400, now - config.messageStatsTextRetentionDays * 86400,
-      now - config.messageStatsRetentionDays * 86400) : now;
+      now - config.messageStatsRetentionDays * 86400, minFrom) : now;
     const metricsGaps = gapsFor(metricsFrom, now, coverageRows(recorder.store, gidNumber, 'metrics', now));
     const textGaps = retainText ? gapsFor(textFrom, now, coverageRows(recorder.store, gidNumber, 'text', now)) : [];
     const gaps = unionGaps(metricsGaps, textGaps).sort((a, b) => b.to - a.to);
@@ -186,13 +188,13 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
       }
     };
     for (const gap of gaps) {
-      if (pages >= 200 || Date.now() >= deadline) break;
+      if (pages >= maxPages || Date.now() >= deadline) break;
       let anchor = recorder.store.findAnchor(gidNumber, gap.to);
       let anchorResets = 0;
       let beforeOrder = Infinity;
       let done = false;
       gapCount++;
-      while (pages < 200 && Date.now() < deadline) {
+      while (pages < maxPages && Date.now() < deadline) {
         if (!allowed()) throw new Error('采集状态已改变');
         ensureRequest(gidNumber);
         let history;
@@ -249,6 +251,7 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
         const cursor = Math.min(oldest, gap.to);
         if (cursor < gap.to) mark(cursor, gap.to);
         if (!nextAnchor) throw new Error('历史页没有更早的分页锚点，已保留覆盖断点');
+        if (pages >= maxPages) break;
         anchor = nextAnchor;
         await pause(historyDelay());
       }

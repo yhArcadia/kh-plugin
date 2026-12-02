@@ -77,21 +77,18 @@ export async function messageStatsStatus(gid) {
         (guard.cooling ? ' · 冷却中至 ' + new Date(guard.until).toLocaleString('zh-CN') : '') +
         (guard.quarantined ? ' · 隔离 ' + guard.quarantined + ' 群' : '');
       lines.push(guardText);
-      const history = recorder.store.historyStatus();
-      const inScope = eligible ? history.groups.filter(group => eligible.includes(group.group_id)) : history.groups;
-      const totalGroups = eligible ? eligible.length : history.groups.length;
-      const partialGroups = inScope.filter(group => group.partial).length;
-      const doneGroups = inScope.filter(group => !group.partial && group.deepDone).length;
-      const notDone = Math.max(0, totalGroups - partialGroups - doneGroups);
-      const progress = ['已完成 ' + doneGroups + '/' + totalGroups + ' 群'];
-      if (partialGroups) progress.push('进行中 ' + partialGroups + ' 群');
-      if (notDone) progress.push('未完成 ' + notDone + ' 群');
-      lines.push('历史补录：' + (recorder.config.messageStatsBackfill || 'manual') + ' · ' + progress.join(' · '));
+      const autoDays = Math.min(recorder.config.messageStatsBackfillDays || recorder.config.messageStatsRetentionDays,
+        recorder.config.messageStatsRetentionDays);
+      const targetFrom = now - autoDays * 86400;
+      const scope = eligible ?? recorder.store.knownHistoryGroups().map(row => Number(row.group_id));
+      let coveredGroups = 0;
+      for (const groupGid of scope) {
+        if (!gapsFor(targetFrom, now, coverageRows(recorder.store, groupGid, 'metrics', now)).length) coveredGroups++;
+      }
+      lines.push('自动覆盖：已完成 ' + coveredGroups + '/' + scope.length + ' 群 · 待补 ' + (scope.length - coveredGroups) + ' 群');
       if (gid) {
-        const group = history.groups.find(item => item.group_id === Number(gid));
-        const state = !group ? '未开始' : group.partial ? '进行中' : group.deepDone ? '已完成' : group.gapDone ? '近期缺口已确认' : '未开始';
-        lines.push('本群补录：' + state);
-        if (group?.covered) lines.push('近期缺口已确认至：' + new Date(group.covered * 1000).toLocaleString('zh-CN'));
+        const gaps = gapsFor(targetFrom, now, coverageRows(recorder.store, Number(gid), 'metrics', now));
+        lines.push('本群覆盖：' + (gaps.length ? '待补 ' + gaps.length + ' 段' : '已覆盖'));
       }
       pendingSummary ??= readStats(recorder.filename).finally(() => { pendingSummary = null; });
       const { total, recent, earliest, size, wal, texts } = await pendingSummary;
