@@ -142,6 +142,12 @@ export function openStore(DatabaseSync, filename) {
     db.exec('CREATE TABLE IF NOT EXISTS stats_maintenance (name TEXT PRIMARY KEY, value TEXT NOT NULL)');
     db.exec(`CREATE TABLE IF NOT EXISTS history_floor (
       group_id INTEGER PRIMARY KEY, floor_at INTEGER NOT NULL, reason TEXT, updated_at INTEGER NOT NULL)`);
+    db.exec(`CREATE TABLE IF NOT EXISTS gap_scan (
+      group_id INTEGER NOT NULL, to_at INTEGER NOT NULL, anchor_seq INTEGER,
+      updated_at INTEGER NOT NULL, PRIMARY KEY(group_id, to_at))`);
+    const getGapScan = db.prepare('SELECT anchor_seq FROM gap_scan WHERE group_id=? AND to_at=?');
+    const saveGapScan = db.prepare('INSERT OR REPLACE INTO gap_scan VALUES (?,?,?,?)');
+    const clearGapScan = db.prepare('DELETE FROM gap_scan WHERE group_id=? AND to_at=?');
     const getFloor = db.prepare('SELECT floor_at FROM history_floor WHERE group_id=?');
     const setFloor = db.prepare('INSERT OR REPLACE INTO history_floor VALUES (?,?,?,?)');
     const getMaintenance = db.prepare('SELECT value FROM stats_maintenance WHERE name=?');
@@ -157,6 +163,7 @@ export function openStore(DatabaseSync, filename) {
       AND message_seq IS NOT NULL ORDER BY occurred_at ASC LIMIT 1`);
     const findAnchors = db.prepare(`SELECT message_seq FROM messages WHERE group_id=? AND occurred_at>=?
       AND message_seq IS NOT NULL ORDER BY occurred_at ASC LIMIT ?`);
+    const getAnchorTime = db.prepare('SELECT occurred_at FROM messages WHERE group_id=? AND message_seq=? LIMIT 1');
     function addCoverage(gid, kind, from, to, source = 'backfill') {
       if (!(from < to)) return;
       transaction(db, () => {
@@ -262,6 +269,9 @@ export function openStore(DatabaseSync, filename) {
       setMaintenance(name, value) { setMaintenance.run(name, String(value)); },
       historyFloor(gid) { return getFloor.get(gid)?.floor_at ?? 0; },
       setHistoryFloor(gid, floorAt, reason = '') { setFloor.run(gid, floorAt, reason, Math.floor(Date.now() / 1000)); },
+      gapScan(gid, to) { return getGapScan.get(gid, to) ?? null; },
+      saveGapScan(gid, to, anchor) { saveGapScan.run(gid, to, anchor ?? null, Math.floor(Date.now() / 1000)); },
+      clearGapScan(gid, to) { clearGapScan.run(gid, to); },
       coverage(gid, kind) { return coverageRows.all(gid, kind); },
       pruneCoverage(now, config) {
         const metrics = now - config.messageStatsRetentionDays * 86400;
@@ -286,6 +296,7 @@ export function openStore(DatabaseSync, filename) {
       reconcileLive() { for (const row of liveRows.all()) this.closeLive(row); },
       findAnchor(gid, at) { return findAnchor.get(gid, at)?.message_seq ?? null; },
       findAnchors(gid, at, limit = 4) { return findAnchors.all(gid, at, limit).map(row => row.message_seq); },
+      anchorTime(gid, seq) { return getAnchorTime.get(gid, seq)?.occurred_at ?? 0; },
       write(rows, config, page) {
         if (config?.messageStatsRollup && !rollups) rollups = transaction(db, () => openRollups(db));
         return transaction(db, () => {

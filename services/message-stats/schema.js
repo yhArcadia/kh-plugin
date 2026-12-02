@@ -93,6 +93,19 @@ CREATE TABLE IF NOT EXISTS stats_live_session (
   last_safe_at INTEGER NOT NULL,
   PRIMARY KEY(group_id, kind, self_id)
 );
+CREATE TABLE IF NOT EXISTS history_floor (
+  group_id INTEGER PRIMARY KEY,
+  floor_at INTEGER NOT NULL,
+  reason TEXT,
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS gap_scan (
+  group_id INTEGER NOT NULL,
+  to_at INTEGER NOT NULL,
+  anchor_seq INTEGER,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY(group_id, to_at)
+);
 `;
 
 export const textSchema = `
