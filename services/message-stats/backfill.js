@@ -223,8 +223,8 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
     };
     // 近期多个小空洞常常来自同一批 live 断线。先共用一次最新页判空，
     // 避免为每个几秒的空洞重复拉同一页 99 条消息。
-    const recentGaps = gaps.filter(item => now - item.to <= 3600);
-    if (recentGaps.length >= 2 && pages < maxPages && Date.now() < deadline) {
+    const batchGaps = gaps;
+    if (batchGaps.length >= 2 && pages < maxPages && Date.now() < deadline) {
       ensureRequest(gidNumber);
       try {
         const recentHistory = await historyPage(group, undefined, options.historyTimeout ?? 45000);
@@ -235,7 +235,7 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
         const pageFrom = recentTimes.length ? Math.min(...recentTimes) : 0;
         const pageTo = recentTimes.length ? Math.max(...recentTimes) : 0;
         const covered = [];
-        for (const item of recentGaps) {
+        for (const item of batchGaps) {
           const inside = recentTimes.some(time => time >= item.from && time < item.to);
           if (!recentTimes.length || pageTo < item.from ||
             (pageFrom <= item.from && pageTo >= item.to && !inside)) {
@@ -250,9 +250,10 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
             covered.length + ' 段');
         }
       } catch (err) {
-        recorder.log('群 ' + getGroupName(gid) + '(' + gid + ') 近期空洞批量判空失败，逐段处理：' + err.message);
+        recorder.log('群 ' + getGroupName(gid) + '(' + gid + ') 空洞批量判空失败，逐段处理：' + err.message);
       }
-    }    for (let gapIndex = 0; gapIndex < gaps.length; gapIndex++) {
+    }
+    for (let gapIndex = 0; gapIndex < gaps.length; gapIndex++) {
       const gap = gaps[gapIndex];
       if (pages >= maxPages || Date.now() >= deadline) break;
       const points = [gap.to, gap.to + 3600, gap.to + 21600, gap.to + 86400, gap.to + 604800]
@@ -264,6 +265,7 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
       }
       const savedScan = recorder.store.gapScan(gidNumber, gap.to);
       let anchor = savedScan ? savedScan.anchor_seq : (anchors.shift() ?? null);
+      const latestPage = !savedScan && anchor == null;
       if (savedScan) {
         const at = savedScan.anchor_seq ? recorder.store.anchorTime(gidNumber, savedScan.anchor_seq) : 0;
         recorder.info('群 ' + getGroupName(gid) + '(' + gid + ') 从 gap_scan 游标续跑' +
@@ -325,11 +327,11 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
         const pageRange = pageTimes.length ? new Date(Math.min(...pageTimes) * 1000).toLocaleString('zh-CN') +
           ' → ' + new Date(Math.max(...pageTimes) * 1000).toLocaleString('zh-CN') : '未知';
         if (pageNewest && pageNewest < gap.from) {
-          if (Math.floor(Date.now() / 1000) - gap.to <= 3600) {
+          if (latestPage) {
             mark(gap.from, gap.to, 'empty');
             recorder.store.clearGapScan(gidNumber, gap.to);
             recorder.info('群 ' + getGroupName(gid) + '(' + gid + ') 历史页最新 ' +
-              new Date(pageNewest * 1000).toLocaleString('zh-CN') + ' 早于区间下界，近期空洞无消息，标记为空覆盖');
+              new Date(pageNewest * 1000).toLocaleString('zh-CN') + ' 早于区间下界，确认无消息，标记为空覆盖');
           } else {
             recorder.info('群 ' + getGroupName(gid) + '(' + gid + ') 历史页最新 ' +
               new Date(pageNewest * 1000).toLocaleString('zh-CN') + ' 早于区间下界，保留空洞');
@@ -366,7 +368,16 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
         const onlyAnchor = history.length === 1 && nextAnchor === anchor && nextOrder === beforeOrder;
         if (history.length && nextOrder >= beforeOrder && !onlyAnchor) throw new Error('历史页没有更早的群序号，已保留覆盖断点');
         if (history.length) beforeOrder = nextOrder;
-        if (onlyAnchor) { mark(gap.from, gap.to); done = true; break; }
+        if (onlyAnchor) {
+          if (oldest < gap.from) {
+            mark(gap.from, gap.to);
+            recorder.store.clearGapScan(gidNumber, gap.to);
+          } else {
+            recorder.info('群 ' + getGroupName(gid) + '(' + gid + ') 历史页只剩锚点且未到达区间下界，保留空洞');
+          }
+          done = true;
+          break;
+        }
         if (rows.length) {
           pageInserted = recorder.store.write(rows, config).inserted;
           inserted += pageInserted;
