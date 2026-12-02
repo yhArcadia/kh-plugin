@@ -15,8 +15,10 @@ import { backfillCoverage } from './backfill.js';
 import { getGroupName } from '../../utils/group-name.js';
 import { initHistoryGuard, startRound, isCooling, isBlocked, fail as failGroup } from './history-guard.js';
 
+const ROUND_BUDGET_MS = 20 * 60000;
+
 export function scheduleBackfill(bot, recorder, pause = delay) {
-  let active = false, stopped = false, booted = false, offset = 0, current = null;
+  let active = false, stopped = false, booted = false;
   const { config } = recorder;
   const permitted = gid => config.messageStatsEnabled && recorder.isGroupAllowed(gid, config) &&
     !config.messageStatsExcludeGroups.includes(gid);
@@ -41,43 +43,66 @@ export function scheduleBackfill(bot, recorder, pause = delay) {
   function observe() {
     try { groups(); } catch (err) { recorder.log('发言补录采集范围更新失败', err); }
   }
+  /** 持久化队列：已有顺序不因重启重置，新群追加到末尾。 */
+  function orderedQueue(available) {
+    const ids = available.map(state => state.gid);
+    const queue = recorder.store.autoQueue();
+    const missing = ids.filter(gid => !queue.includes(gid));
+    if (missing.length) {
+      const next = queue.concat(missing);
+      recorder.store.saveAutoQueue(next);
+      return next;
+    }
+    return queue;
+  }
+  function moveToEnd(gid) {
+    const queue = recorder.store.autoQueue().filter(id => id !== gid);
+    queue.push(gid);
+    recorder.store.saveAutoQueue(queue);
+  }
   async function round() {
     if (stopped || !booted || active || config.messageStatsBackfill !== 'on' || isCooling()) return;
     active = true;
     try {
       initHistoryGuard(recorder.store);
       startRound();
-      const available = groups().filter(state => permitted(state.gid) && !isBlocked(state.gid));
-      if (!available.length) return;
-      let state = current && available.find(item => item.gid === current.gid && item.self === current.self);
-      if (!state) {
-        state = available[offset++ % available.length];
-        current = state;
-      }
-      const { gid, self, resume } = state;
-      const configuredAutoDays = Number(config.messageStatsAutoBackfillDays);
-      const fallbackDays = Number(config.messageStatsBackfillDays);
-      const targetDays = configuredAutoDays > 0 ? configuredAutoDays :
-        (fallbackDays > 0 ? fallbackDays : config.messageStatsRetentionDays);
-      const days = Math.min(targetDays, config.messageStatsRetentionDays);
-      const group = bot[self]?.pickGroup(gid) ?? bot.pickGroup(gid);
-      recorder.info('自动发言补录开始：群 ' + getGroupName(gid) + '(' + gid + ')，回溯 ' + days +
-        ' 天，固定在当前群连续翻页');
-      try {
-        const result = await backfillCoverage(recorder, group, gid, self, days, pause,
-          { maxPages: 200, minFrom: resume });
-        const done = result.includes('全部覆盖') || result.includes('目标范围已补齐') ||
-          !result.includes('仍有未覆盖区间');
-        if (done) current = null;
-      } catch (err) {
-        recorder.log('群 ' + getGroupName(gid) + '(' + gid + ')' + ' 自动补录未完成：' + err.message);
-        if (err?.code !== 'BACKFILL_COOLDOWN' && err?.code !== 'BACKFILL_QUARANTINE') failGroup(gid);
-        if (isBlocked(gid)) current = null;
-        if (err?.code === 'BACKFILL_COOLDOWN' || isCooling()) {
-          recorder.log('补录已进入冷却，本轮停止');
+      const deadline = Date.now() + ROUND_BUDGET_MS;
+      const seen = new Set();
+      let handled = 0;
+      while (!stopped && !isCooling() && config.messageStatsBackfill === 'on' && Date.now() < deadline) {
+        const available = groups().filter(state => permitted(state.gid) && !isBlocked(state.gid));
+        if (!available.length) break;
+        const byId = new Map(available.map(state => [state.gid, state]));
+        const queue = orderedQueue(available);
+        const gid = queue.find(id => byId.has(id) && !seen.has(id));
+        if (gid === undefined) break;
+        const state = byId.get(gid);
+        seen.add(gid);
+        const { self, resume } = state;
+        const configuredAutoDays = Number(config.messageStatsAutoBackfillDays);
+        const fallbackDays = Number(config.messageStatsBackfillDays);
+        const targetDays = configuredAutoDays > 0 ? configuredAutoDays :
+          (fallbackDays > 0 ? fallbackDays : config.messageStatsRetentionDays);
+        const days = Math.min(targetDays, config.messageStatsRetentionDays);
+        const group = bot[self]?.pickGroup(gid) ?? bot.pickGroup(gid);
+        recorder.info('自动发言补录开始：群 ' + getGroupName(gid) + '(' + gid + ')，回溯 ' + days +
+          ' 天，固定在当前群连续翻页');
+        try {
+          if (!group) throw new Error('协议端未返回群对象');
+          await backfillCoverage(recorder, group, gid, self, days, pause,
+            { maxPages: 200, minFrom: resume });
+        } catch (err) {
+          recorder.log('群 ' + getGroupName(gid) + '(' + gid + ')' + ' 自动补录未完成：' + err.message);
+          if (err?.code !== 'BACKFILL_COOLDOWN' && err?.code !== 'BACKFILL_QUARANTINE') failGroup(gid);
+          if (err?.code === 'BACKFILL_COOLDOWN' || isCooling()) {
+            recorder.log('补录已进入冷却，本轮停止');
+          }
+        } finally {
+          moveToEnd(gid);
+          handled++;
         }
       }
-      recorder.info('自动发言补录本轮结束，当前群 ' + gid);
+      recorder.info('自动发言补录本轮结束，处理 ' + handled + ' 个群');
     } catch (err) { recorder.log('自动发言补录中断', err); }
     finally { active = false; }
   }

@@ -106,6 +106,10 @@ CREATE TABLE IF NOT EXISTS gap_scan (
   updated_at INTEGER NOT NULL,
   PRIMARY KEY(group_id, to_at)
 );
+CREATE TABLE IF NOT EXISTS auto_backfill_queue (
+  group_id INTEGER PRIMARY KEY,
+  position INTEGER NOT NULL
+);
 `;
 
 export const textSchema = `

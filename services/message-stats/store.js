@@ -145,6 +145,11 @@ export function openStore(DatabaseSync, filename) {
     db.exec(`CREATE TABLE IF NOT EXISTS gap_scan (
       group_id INTEGER NOT NULL, to_at INTEGER NOT NULL, anchor_seq INTEGER,
       updated_at INTEGER NOT NULL, PRIMARY KEY(group_id, to_at))`);
+    db.exec(`CREATE TABLE IF NOT EXISTS auto_backfill_queue (
+      group_id INTEGER PRIMARY KEY, position INTEGER NOT NULL)`);
+    const autoQueueRows = db.prepare('SELECT group_id FROM auto_backfill_queue ORDER BY position');
+    const clearAutoQueue = db.prepare('DELETE FROM auto_backfill_queue');
+    const insertAutoQueue = db.prepare('INSERT INTO auto_backfill_queue (group_id, position) VALUES (?,?)');
     const getGapScan = db.prepare('SELECT anchor_seq FROM gap_scan WHERE group_id=? AND to_at=?');
     const saveGapScan = db.prepare('INSERT OR REPLACE INTO gap_scan VALUES (?,?,?,?)');
     const clearGapScan = db.prepare('DELETE FROM gap_scan WHERE group_id=? AND to_at=?');
@@ -272,6 +277,13 @@ export function openStore(DatabaseSync, filename) {
       gapScan(gid, to) { return getGapScan.get(gid, to) ?? null; },
       saveGapScan(gid, to, anchor) { saveGapScan.run(gid, to, anchor ?? null, Math.floor(Date.now() / 1000)); },
       clearGapScan(gid, to) { clearGapScan.run(gid, to); },
+      autoQueue() { return autoQueueRows.all().map(row => row.group_id); },
+      saveAutoQueue(ids) {
+        transaction(db, () => {
+          clearAutoQueue.run();
+          ids.forEach((gid, index) => insertAutoQueue.run(gid, index));
+        });
+      },
       coverage(gid, kind) { return coverageRows.all(gid, kind); },
       pruneCoverage(now, config) {
         const metrics = now - config.messageStatsRetentionDays * 86400;
