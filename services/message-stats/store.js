@@ -140,6 +140,10 @@ export function openStore(DatabaseSync, filename) {
     const checkpoint = db.prepare('INSERT OR REPLACE INTO manual_backfill VALUES (?,?,?,?,?,?)');
     const finish = db.prepare('DELETE FROM manual_backfill WHERE group_id=? AND self_id=? AND days=?');
     db.exec('CREATE TABLE IF NOT EXISTS stats_maintenance (name TEXT PRIMARY KEY, value TEXT NOT NULL)');
+    db.exec(`CREATE TABLE IF NOT EXISTS history_floor (
+      group_id INTEGER PRIMARY KEY, floor_at INTEGER NOT NULL, reason TEXT, updated_at INTEGER NOT NULL)`);
+    const getFloor = db.prepare('SELECT floor_at FROM history_floor WHERE group_id=?');
+    const setFloor = db.prepare('INSERT OR REPLACE INTO history_floor VALUES (?,?,?,?)');
     const getMaintenance = db.prepare('SELECT value FROM stats_maintenance WHERE name=?');
     const setMaintenance = db.prepare('INSERT OR REPLACE INTO stats_maintenance VALUES (?,?)');
     const coverageRows = db.prepare('SELECT from_at,to_at FROM stats_coverage WHERE group_id=? AND kind=? ORDER BY from_at');
@@ -256,6 +260,8 @@ export function openStore(DatabaseSync, filename) {
       resetProgress(gid, self, days) { finish.run(gid, self, days); },
       maintenance(name) { return getMaintenance.get(name)?.value ?? null; },
       setMaintenance(name, value) { setMaintenance.run(name, String(value)); },
+      historyFloor(gid) { return getFloor.get(gid)?.floor_at ?? 0; },
+      setHistoryFloor(gid, floorAt, reason = '') { setFloor.run(gid, floorAt, reason, Math.floor(Date.now() / 1000)); },
       coverage(gid, kind) { return coverageRows.all(gid, kind); },
       pruneCoverage(now, config) {
         const metrics = now - config.messageStatsRetentionDays * 86400;

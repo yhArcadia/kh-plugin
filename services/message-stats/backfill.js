@@ -203,7 +203,7 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
     if (typeof options.onPlan === 'function') await options.onPlan(gaps);
     const deadline = Date.now() + 20 * 60000;
     recorder.info('覆盖补录开始：群 ' + getGroupName(gid) + '(' + gid + ')，目标 ' + days + ' 天，待补 ' + gaps.length + ' 段');
-    let pages = 0, inserted = 0, skipped = 0, invalidTotal = 0, gapCount = 0;
+    let pages = 0, inserted = 0, skipped = 0, invalidTotal = 0, gapCount = 0, boundary = false;
     const mark = (from, to) => {
       if (!(from < to)) return;
       const mFrom = Math.max(from, metricsFrom), mTo = Math.min(to, now);
@@ -216,9 +216,16 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
     for (let gapIndex = 0; gapIndex < gaps.length; gapIndex++) {
       const gap = gaps[gapIndex];
       if (pages >= maxPages || Date.now() >= deadline) break;
-      const anchors = recorder.store.findAnchors(gidNumber, gap.to, 4);
+      const points = [gap.to, gap.to + 3600, gap.to + 21600, gap.to + 86400, gap.to + 604800]
+        .filter(at => at < Math.floor(Date.now() / 1000));
+      const anchors = [];
+      for (const at of points) {
+        const candidate = recorder.store.findAnchor(gidNumber, at);
+        if (candidate != null && !anchors.includes(candidate)) anchors.push(candidate);
+      }
       let anchor = anchors.shift() ?? null;
       let anchorResets = 0;
+      let latestTried = false;
       let beforeOrder = Infinity;
       let done = false;
       gapCount++;
@@ -235,16 +242,28 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
             history = await historyPage(group, anchor, options.historyTimeout ?? 20000);
             break;
           } catch (err) {
-            if (anchor && anchorResets < 2 && /不存在|not\s*found|not\s*exist/i.test(String(err?.message ?? err?.errstr ?? err))) {
-              anchorResets++;
-              recorder.info('补录断点已失效，尝试邻近锚点：群 ' + getGroupName(gid) + '(' + gid + ')');
-              await pause(historyDelay());
-              anchor = anchors.length ? anchors.shift() : undefined;
-              continue;
+            if (anchor && /不存在|not\s*found|not\s*exist/i.test(String(err?.message ?? err?.errstr ?? err))) {
+              if (anchors.length && anchorResets < 2) {
+                anchorResets++;
+                recorder.info('补录断点已失效，尝试邻近锚点：群 ' + getGroupName(gid) + '(' + gid + ')');
+                await pause(historyDelay());
+                anchor = anchors.shift();
+                continue;
+              }
+              if (!latestTried) {
+                latestTried = true;
+                recorder.info('邻近锚点耗尽，退回最新页：群 ' + getGroupName(gid) + '(' + gid + ')');
+                await pause(historyDelay());
+                anchor = undefined;
+                continue;
+              }
+              throw Object.assign(new Error('历史接口无法定位该区间：锚点消息不存在，可能已超出协议端可回取范围'),
+                { code: 'ANCHOR_UNAVAILABLE' });
             }
             throw err;
           }
         }
+        if (boundary) break;
         pages++;
         let pageInserted = 0;
         if (!Array.isArray(history)) throw new Error('历史接口未返回消息列表');
@@ -282,7 +301,15 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
         invalidTotal += invalid;
         recorder.info('群 ' + getGroupName(gid) + '(' + gid + ') 补录第 ' + pageNo +
           ' 页完成，本页新增指标 ' + pageInserted + ' 条，坏数据 ' + invalid + ' 条');
-        if (!history.length || oldest < gap.from) {
+        if (!history.length) {
+          if (Math.floor(Date.now() / 1000) - gap.to > 600) {
+            throw new Error('历史接口在到达区间下界前返回空页，已保留覆盖断点');
+          }
+          mark(gap.from, gap.to);
+          done = true;
+          break;
+        }
+        if (oldest < gap.from) {
           mark(gap.from, gap.to);
           done = true;
           break;
@@ -294,8 +321,12 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
         anchor = nextAnchor;
         await pause(historyDelay());
       }
+      if (boundary) break;
       if (!done) break;
       if (gapIndex < gaps.length - 1 && pages < maxPages && Date.now() < deadline) await pause(historyDelay());
+    }
+    if (boundary) {
+      return '本轮补录 ' + gapCount + ' 段，新增指标 ' + inserted + ' 条；该群可回取历史已到下界，后续不再尝试更早区间';
     }
     const remaining = remainCount(recorder.store, gidNumber, retainText, metricsFrom, textFrom, now);
     return '本轮补录 ' + gapCount + ' 段，新增指标 ' + inserted + ' 条，跳过无稳定 ID ' + skipped +
