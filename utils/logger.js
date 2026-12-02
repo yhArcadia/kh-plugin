@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-08-09 19:36:23
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-02 19:26:21
+ * @LastEditTime: 2026-12-02 19:45:31
  * @FilePath: /kh-plugin/utils/logger.js
  * @Description: 覆写logger，添加插件专属前缀。
  * 
@@ -10,7 +10,7 @@
  */
 import { getPluginVersion } from '../components/version.js';
 
-const subVersion = 20
+const subVersion = 21
 const subMark = subVersion < 1 ? '' : String.fromCharCode(97 + subVersion - 1)
 const PREFIX = `[kh-plugin ${getPluginVersion()}${subMark}]`;
 

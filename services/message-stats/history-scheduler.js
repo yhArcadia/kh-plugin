@@ -13,10 +13,10 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { canRetainText } from './event.js';
 import { backfillCoverage } from './backfill.js';
 import { getGroupName } from '../../utils/group-name.js';
-import { initHistoryGuard, startRound, isCooling, isBlocked, historyDelay, fail as failGroup } from './history-guard.js';
+import { initHistoryGuard, startRound, isCooling, isBlocked, fail as failGroup } from './history-guard.js';
 
 export function scheduleBackfill(bot, recorder, pause = delay) {
-  let active = false, stopped = false, booted = false, offset = 0;
+  let active = false, stopped = false, booted = false, offset = 0, current = null;
   const { config } = recorder;
   const permitted = gid => config.messageStatsEnabled && recorder.isGroupAllowed(gid, config) &&
     !config.messageStatsExcludeGroups.includes(gid);
@@ -47,37 +47,33 @@ export function scheduleBackfill(bot, recorder, pause = delay) {
     try {
       initHistoryGuard(recorder.store);
       startRound();
-      const list = groups();
-      if (!list.length) return;
-      const start = offset++ % list.length;
-      const queue = list.slice(start).concat(list.slice(0, start));
-      const deadline = Date.now() + 20 * 60000;
-      let pages = 0;
-      recorder.info('自动发言补录开始，群数 ' + queue.length);
-      while (queue.length && !stopped && Date.now() < deadline && config.messageStatsBackfill === 'on') {
-        const state = queue.shift();
-        const { gid, self, resume } = state;
-        if (!permitted(gid) || isBlocked(gid) ||
-          recorder.store.observeGroup(gid, true, Math.floor(Date.now() / 1000)) !== resume) continue;
-        try {
-          const days = Math.min(config.messageStatsBackfillDays || config.messageStatsRetentionDays,
-            config.messageStatsRetentionDays);
-          const group = bot[self]?.pickGroup(gid) ?? bot.pickGroup(gid);
-          const result = await backfillCoverage(recorder, group, gid, self, days, pause,
-            { maxPages: 1, minFrom: resume });
-          if (!result.includes('全部覆盖')) await pause(historyDelay());
-        } catch (err) {
-          recorder.log('群 ' + getGroupName(gid) + '(' + gid + ')' + ' 自动补录未完成：' + err.message);
-          if (err?.code !== 'BACKFILL_COOLDOWN' && err?.code !== 'BACKFILL_QUARANTINE') failGroup(gid);
-          if (err?.code === 'BACKFILL_COOLDOWN' || isCooling()) {
-            recorder.log('补录已进入冷却，本轮停止');
-            break;
-          }
-        }
-        pages++;
-        // 自动模式每群每轮最多 1 页；backfillCoverage 负责标记覆盖，不重新入队。
+      const available = groups().filter(state => permitted(state.gid) && !isBlocked(state.gid));
+      if (!available.length) return;
+      let state = current && available.find(item => item.gid === current.gid && item.self === current.self);
+      if (!state) {
+        state = available[offset++ % available.length];
+        current = state;
       }
-      recorder.info('自动发言补录本轮结束，调度页次 ' + pages);
+      const { gid, self, resume } = state;
+      const days = Math.min(config.messageStatsBackfillDays || config.messageStatsRetentionDays,
+        config.messageStatsRetentionDays);
+      const group = bot[self]?.pickGroup(gid) ?? bot.pickGroup(gid);
+      recorder.info('自动发言补录开始：群 ' + getGroupName(gid) + '(' + gid + ')，固定在当前群连续翻页');
+      try {
+        const result = await backfillCoverage(recorder, group, gid, self, days, pause,
+          { maxPages: 200, minFrom: resume });
+        const done = result.includes('全部覆盖') || result.includes('目标范围已补齐') ||
+          !result.includes('仍有未覆盖区间');
+        if (done) current = null;
+      } catch (err) {
+        recorder.log('群 ' + getGroupName(gid) + '(' + gid + ')' + ' 自动补录未完成：' + err.message);
+        if (err?.code !== 'BACKFILL_COOLDOWN' && err?.code !== 'BACKFILL_QUARANTINE') failGroup(gid);
+        if (isBlocked(gid)) current = null;
+        if (err?.code === 'BACKFILL_COOLDOWN' || isCooling()) {
+          recorder.log('补录已进入冷却，本轮停止');
+        }
+      }
+      recorder.info('自动发言补录本轮结束，当前群 ' + gid);
     } catch (err) { recorder.log('自动发言补录中断', err); }
     finally { active = false; }
   }

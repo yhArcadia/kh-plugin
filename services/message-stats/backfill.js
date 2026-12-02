@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-11-30 20:40:36
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-11-30 22:39:25
+ * @LastEditTime: 2026-12-02 19:46:11
  * @FilePath: /kh-plugin/services/message-stats/backfill.js
  * @Description: 
  * 
@@ -19,6 +19,29 @@ import {
 } from './history-guard.js';
 
 let running = false;
+
+function historyPage(group, seq, timeoutMs = 20000) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      const err = new Error('历史接口超时');
+      err.code = 'HISTORY_TIMEOUT';
+      reject(err);
+    }, timeoutMs);
+    const done = (fn, value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      fn(value);
+    };
+    try {
+      Promise.resolve(group.getChatHistory(seq || undefined, 100, true))
+        .then(value => done(resolve, value), err => done(reject, err));
+    } catch (err) { done(reject, err); }
+  });
+}
 
 // 只接受能无损表示的序号。遇到不支持的协议页时保留断点。
 function sequence(value) {
@@ -65,7 +88,7 @@ export async function backfillGroup(recorder, group, gid, self, days, pause = wa
       for (;;) {
         try {
           ensureRequest(Number(gid));
-          history = await group.getChatHistory(seq || undefined, 100, true);
+          history = await historyPage(group, seq, 20000);
           break;
         } catch (err) {
           // 断点消息可能已被撤回/删除；继续用旧锚点会每轮都报“消息xxx不存在”。
@@ -73,6 +96,7 @@ export async function backfillGroup(recorder, group, gid, self, days, pause = wa
             anchorResets++;
             recorder.store.resetProgress(Number(gid), String(self), key[2]);
             recorder.info('发言补录断点已失效，重置到最新页：群 ' + getGroupName(gid) + '(' + gid + ')，锚点 ' + seq);
+            await pause(historyDelay());
             seq = undefined;
             before = Infinity;
             continue;
@@ -176,7 +200,9 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
       return '目标范围已全部覆盖（' + new Date(metricsFrom * 1000).toLocaleString('zh-CN') + ' 至 ' +
         new Date(now * 1000).toLocaleString('zh-CN') + '），无需补录';
     }
+    if (typeof options.onPlan === 'function') await options.onPlan(gaps);
     const deadline = Date.now() + 20 * 60000;
+    recorder.info('补录开始：群 ' + getGroupName(gid) + '(' + gid + ')，目标 ' + days + ' 天，待补 ' + gaps.length + ' 段');
     let pages = 0, inserted = 0, skipped = 0, invalidTotal = 0, gapCount = 0;
     const mark = (from, to) => {
       if (!(from < to)) return;
@@ -200,12 +226,13 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
         let history;
         for (;;) {
           try {
-            history = await group.getChatHistory(anchor ?? undefined, 100, true);
+            history = await historyPage(group, anchor, options.historyTimeout ?? 20000);
             break;
           } catch (err) {
             if (anchor && anchorResets < 2 && /不存在|not\s*found|not\s*exist/i.test(String(err?.message ?? err?.errstr ?? err))) {
               anchorResets++;
               recorder.info('补录断点已失效，重置到最新页：群 ' + getGroupName(gid) + '(' + gid + ')');
+              await pause(historyDelay());
               anchor = undefined;
               continue;
             }

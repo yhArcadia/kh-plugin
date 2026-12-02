@@ -126,7 +126,14 @@ export class MessageStats extends plugin {
     if (!e.isMaster || !e.group_id || isDivingGroup(e, config)) return false;
     const days = Number(e.msg.match(/(\d+)天$/)?.[1] ?? Math.min(config.messageStatsBackfillDays || Infinity,config.messageStatsRetentionDays));
     try {
-      const result = await backfillCoverage(currentRecorder(), e.group, e.group_id, e.self_id, days);
+      const result = await backfillCoverage(currentRecorder(), e.group, e.group_id, e.self_id, days, undefined, {
+        onPlan: async gaps => {
+          const format = value => new Date(value * 1000).toLocaleString('zh-CN',
+            { timeZone: 'Asia/Shanghai', hour12: false });
+          await e.reply('补录目标区间（' + gaps.length + ' 段）：\n' +
+            gaps.map((gap, index) => (index + 1) + '. ' + format(gap.from) + ' → ' + format(gap.to)).join('\n'));
+        }
+      });
       await e.reply(result);
     } catch (err) {
       log.w('群发言补录未完成', err);
