@@ -294,7 +294,7 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
     let sampleNextGap = false;
     const groupScan = recorder.store.gapScan(gidNumber, 0);
     const groupScanAt = groupScan?.anchor_seq ? recorder.store.anchorTime(gidNumber, groupScan.anchor_seq) : 0;
-    let recoveryAnchors = recorder.store.recoveryAnchors(gidNumber);
+    let recoveryAnchors = [];
     if (groupScan?.anchor_seq && groupScanAt >= gaps[0].to) {
       chainAnchor = groupScan.anchor_seq;
       recorder.info('群 ' + getGroupName(gid) + '(' + gid + ') 从全局回填游标续跑' +
@@ -323,6 +323,10 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
       }
       const savedScan = recorder.store.gapScan(gidNumber, gap.to);
       const savedAt = savedScan?.anchor_seq ? recorder.store.anchorTime(gidNumber, savedScan.anchor_seq) : 0;
+      // recovery 锚点按 gap 打标签：近期小空洞的页不能覆盖老缺口的续跑锚点，
+      // 否则老缺口冷启动时会被“最近页候选锚点”引回最新页。无标签的旧数据兼容读取一次。
+      const recoveryTag = recorder.store.maintenance('recovery_gap:' + gidNumber);
+      recoveryAnchors = !recoveryTag || recoveryTag === String(gap.to) ? recorder.store.recoveryAnchors(gidNumber) : [];
       let sampledGap = false;
       if (sampleNextGap) {
         chainAnchor = null;
@@ -441,14 +445,15 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
         const progressAt = lastGoodAnchor != null ? recorder.store.anchorTime(gidNumber, lastGoodAnchor) : 0;
         const currentGlobal = recorder.store.gapScan(gidNumber, 0);
         const currentGlobalAt = currentGlobal?.anchor_seq ? recorder.store.anchorTime(gidNumber, currentGlobal.anchor_seq) : 0;
-        // recovery 锚点每次都刷新：重热身阶段（进度比全局游标新）它必须跟着当前页走，
-        // 否则 NapCat 重启后全局游标失效、recovery 还停在旧位置，只能退回最新页。
+        // 只为本轮最老的那个 gap 维护 recovery 锚点（跨轮续跑用的“暖锚点”）：
+        // 近期小空洞的页不能覆盖它，否则老缺口冷启动会退回最新页（T53 的回归点）。
         // 全局游标仍然只在向更旧推进时更新，避免近期小空洞覆盖深层进度。
-        if (orderedSeqs.length) {
+        if (gapIndex === gaps.length - 1 && orderedSeqs.length) {
           const recovery = [0, 0.1, 0.25, 0.5, 0.75, 0.9, 1]
             .map(ratio => orderedSeqs[Math.floor((orderedSeqs.length - 1) * ratio)])
             .filter((value, index, list) => value && list.indexOf(value) === index);
           recorder.store.saveRecoveryAnchors(gidNumber, recovery);
+          recorder.store.setMaintenance('recovery_gap:' + gidNumber, gap.to);
           recoveryAnchors = recovery;
         }
         if (progressAt && (!currentGlobalAt || progressAt <= currentGlobalAt)) {
@@ -578,6 +583,7 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
     if (!remaining) {
       recorder.store.clearGapScan(gidNumber, 0);
       recorder.store.clearRecoveryAnchors(gidNumber);
+      recorder.store.setMaintenance('recovery_gap:' + gidNumber, '');
     }
     return '本轮补录 ' + gapCount + ' 段，读取历史 ' + rawTotal + ' 条，新增指标 ' + inserted + ' 条，跳过无稳定 ID ' + skipped +
       ' 条、坏数据 ' + invalidTotal + ' 条' +
