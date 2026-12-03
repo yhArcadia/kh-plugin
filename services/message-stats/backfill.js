@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-11-30 20:40:36
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-03 18:19:26
+ * @LastEditTime: 2026-11-30 22:39:25
  * @FilePath: /kh-plugin/services/message-stats/backfill.js
  * @Description: 
  * 
@@ -91,7 +91,7 @@ export async function backfillGroup(recorder, group, gid, self, days, pause = wa
     for (let page = 1; page <= (task ? 1 : 200) && Date.now() < deadline; page++) {
       if (!allowed()) throw new Error('采集状态已改变');
       let history;
-      for (; ;) {
+      for (;;) {
         try {
           ensureRequest(Number(gid));
           history = await historyPage(group, seq, 20000);
@@ -199,10 +199,11 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
     const now = Math.floor(Date.now() / 1000);
     const minFrom = Number.isSafeInteger(options.minFrom) ? options.minFrom : 0;
     const maxPages = Number.isSafeInteger(options.maxPages) && options.maxPages > 0 ? options.maxPages : 200;
-    const metricsFrom = Math.max(now - days * 86400, now - config.messageStatsRetentionDays * 86400, minFrom);
+    const floor = recorder.store.historyFloor(gidNumber) ?? 0;
+    const metricsFrom = Math.max(now - days * 86400, now - config.messageStatsRetentionDays * 86400, minFrom, floor);
     const retainText = canRetainText(config, gidNumber);
     const textFrom = retainText ? Math.max(now - days * 86400, now - config.messageStatsTextRetentionDays * 86400,
-      now - config.messageStatsRetentionDays * 86400, minFrom) : now;
+      now - config.messageStatsRetentionDays * 86400, minFrom, floor) : now;
     const metricsGaps = gapsFor(metricsFrom, now, coverageRows(recorder.store, gidNumber, 'metrics', now));
     const textGaps = retainText ? gapsFor(textFrom, now, coverageRows(recorder.store, gidNumber, 'text', now)) : [];
     let gaps = unionGaps(metricsGaps, textGaps).sort((a, b) => b.to - a.to);
@@ -255,10 +256,18 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
         recorder.log('群 ' + getGroupName(gid) + '(' + gid + ') 空洞批量判空失败，逐段处理：' + err.message);
       }
     }
+    let chainAnchor = null;
+    let chainCandidates = [];
     for (let gapIndex = 0; gapIndex < gaps.length; gapIndex++) {
       const gap = gaps[gapIndex];
       if (pages >= maxPages || Date.now() >= deadline) break;
-      const savedScan = recorder.store.gapScan(gidNumber, gap.to);
+      if (chainAnchor != null) {
+        const chainAt = recorder.store.anchorTime(gidNumber, chainAnchor);
+        if (chainAt && chainAt < gap.to) {
+          chainAnchor = null;
+          chainCandidates = [];
+        }
+      }      const savedScan = recorder.store.gapScan(gidNumber, gap.to);
       const savedAt = savedScan?.anchor_seq ? recorder.store.anchorTime(gidNumber, savedScan.anchor_seq) : 0;
       const points = [gap.to, gap.to + 3600, gap.to + 21600, gap.to + 86400, gap.to + 604800];
       if (savedScan?.anchor_seq && savedAt) points.push(savedAt + 1, savedAt + 3600, savedAt + 21600, savedAt + 86400);
@@ -270,11 +279,17 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
         }
         if (anchors.length >= 30) break;
       }
-      let anchor = savedScan?.anchor_seq ?? (anchors.shift() ?? null);
-      let latestPage = !savedScan && anchor == null;
-      if (savedScan) {
-        recorder.info('群 ' + getGroupName(gid) + '(' + gid + ') 从 gap_scan 游标续跑' +
-          (savedAt ? '，锚点时间 ' + new Date(savedAt * 1000).toLocaleString('zh-CN') : ''));
+      let anchor, latestPage;
+      if (chainAnchor != null || chainCandidates.length) {
+        anchor = chainCandidates.length ? chainCandidates.shift() : chainAnchor;
+        latestPage = false;
+      } else {
+        anchor = savedScan?.anchor_seq ?? (anchors.shift() ?? null);
+        latestPage = !savedScan && anchor == null;
+        if (savedScan) {
+          recorder.info('群 ' + getGroupName(gid) + '(' + gid + ') 从 gap_scan 游标续跑' +
+            (savedAt ? '，锚点时间 ' + new Date(savedAt * 1000).toLocaleString('zh-CN') : ''));
+        }
       }
       let anchorResets = 0;
       let timeoutRetries = 0;
@@ -290,7 +305,7 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
           ' → ' + new Date(gap.to * 1000).toLocaleString('zh-CN'));
         ensureRequest(gidNumber);
         let history;
-        for (; ;) {
+        for (;;) {
           try {
             history = await historyPage(group, anchor, options.historyTimeout ?? 45000);
             break;
@@ -302,6 +317,12 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
               continue;
             }
             if (anchor && /不存在|not\s*found|not\s*exist/i.test(String(err?.message ?? err?.errstr ?? err))) {
+              if (chainCandidates.length) {
+                recorder.info('链式锚点失效，尝试本页更早候选：群 ' + getGroupName(gid) + '(' + gid + ')');
+                await pause(historyDelay());
+                anchor = chainCandidates.shift();
+                continue;
+              }
               if (anchors.length) {
                 anchorResets++;
                 recorder.info('补录断点已失效，尝试邻近锚点：群 ' + getGroupName(gid) + '(' + gid + ')');
@@ -371,6 +392,16 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
           } catch { invalid++; }
         }
         if (history.length && nextOrder === Infinity) throw new Error('历史页没有可用的分页锚点，已保留覆盖断点');
+        const nextAnchors = [...new Set(history
+          .map(item => ({ seq: Number(item.message_seq), time: Number(item.time) }))
+          .filter(item => Number.isSafeInteger(item.seq) && item.seq > 0 && Number.isFinite(item.time))
+          .sort((a, b) => a.time - b.time)
+          .map(item => item.seq))];
+        if (!nextAnchors.length && nextAnchor) nextAnchors.push(nextAnchor);
+        if (nextAnchors.length) {
+          chainAnchor = nextAnchors[0];
+          chainCandidates = nextAnchors.slice(1, 6);
+        }
         const onlyAnchor = history.length === 1 && nextAnchor === anchor && nextOrder === beforeOrder;
         if (history.length && nextOrder >= beforeOrder && !onlyAnchor) throw new Error('历史页没有更早的群序号，已保留覆盖断点');
         if (history.length) beforeOrder = nextOrder;
@@ -410,12 +441,13 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
           done = true;
           break;
         }
+
         const cursor = Math.min(oldest, gap.to);
         if (cursor < gap.to) mark(cursor, gap.to);
         if (!nextAnchor) throw new Error('历史页没有更早的分页锚点，已保留覆盖断点');
-        recorder.store.saveGapScan(gidNumber, gap.to, nextAnchor);
+        recorder.store.saveGapScan(gidNumber, gap.to, chainAnchor ?? nextAnchor);
         if (pages >= maxPages) break;
-        anchor = nextAnchor;
+        anchor = chainAnchor ?? nextAnchor;
         await pause(historyDelay());
       }
       if (boundary) break;
