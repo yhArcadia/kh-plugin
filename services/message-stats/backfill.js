@@ -46,18 +46,31 @@ function historyPage(group, seq, timeoutMs = 45000, count = 5000) {
 }
 
 async function readHistoryPage(group, seq, timeoutMs, state, fallback = true) {
+  const order = [1000, 2000, 3000, 5000];
   const preferred = state?.count || 5000;
-  const counts = fallback ? [...new Set([preferred, 2000, 1000])] : [preferred];
+  const counts = fallback
+    ? [preferred, ...order.filter(count => count < preferred).reverse()]
+    : [preferred];
   let last;
   for (const count of counts) {
     try {
       const history = await historyPage(group, seq, Math.min(timeoutMs, 20000), count);
-      if (state) state.count = count;
+      if (state) {
+        state.count = count;
+        state.good = (state.good || 0) + 1;
+        if (count < 5000 && state.good >= 3) {
+          state.count = order.find(value => value > count) || 5000;
+          state.good = 0;
+        }
+      }
       return history;
     } catch (err) {
       last = err;
       if (err?.code !== 'HISTORY_TIMEOUT') throw err;
-      if (state) state.count = count === 5000 ? 2000 : 1000;
+      if (state) {
+        state.good = 0;
+        state.count = [...order].reverse().find(value => value < count) || 1000;
+      }
     }
   }
   throw last;
