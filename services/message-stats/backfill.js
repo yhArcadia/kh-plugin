@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-11-30 20:40:36
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-11-30 22:39:25
+ * @LastEditTime: 2026-12-03 18:19:26
  * @FilePath: /kh-plugin/services/message-stats/backfill.js
  * @Description: 
  * 
@@ -39,7 +39,7 @@ function historyPage(group, seq, timeoutMs = 45000) {
       fn(value);
     };
     try {
-      Promise.resolve(group.getChatHistory(seq || undefined, 1000, true))
+      Promise.resolve(group.getChatHistory(seq || undefined, 5000, true))
         .then(value => done(resolve, value), err => done(reject, err));
     } catch (err) { done(reject, err); }
   });
@@ -91,7 +91,7 @@ export async function backfillGroup(recorder, group, gid, self, days, pause = wa
     for (let page = 1; page <= (task ? 1 : 200) && Date.now() < deadline; page++) {
       if (!allowed()) throw new Error('采集状态已改变');
       let history;
-      for (;;) {
+      for (; ;) {
         try {
           ensureRequest(Number(gid));
           history = await historyPage(group, seq, 20000);
@@ -260,27 +260,21 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
       if (pages >= maxPages || Date.now() >= deadline) break;
       const savedScan = recorder.store.gapScan(gidNumber, gap.to);
       const savedAt = savedScan?.anchor_seq ? recorder.store.anchorTime(gidNumber, savedScan.anchor_seq) : 0;
-      const savedFresh = savedAt >= now - 7 * 86400;
       const points = [gap.to, gap.to + 3600, gap.to + 21600, gap.to + 86400, gap.to + 604800];
-      if (savedFresh) points.push(savedAt + 1, savedAt + 3600, savedAt + 21600, savedAt + 86400);
-      if (savedScan && !savedFresh) recorder.store.clearGapScan(gidNumber, gap.to);
+      if (savedScan?.anchor_seq && savedAt) points.push(savedAt + 1, savedAt + 3600, savedAt + 21600, savedAt + 86400);
       const anchors = [];
-      const freshAfter = Math.floor(Date.now() / 1000) - 7 * 86400;
       for (const at of [...new Set(points)].filter(value => value < Math.floor(Date.now() / 1000))) {
         for (const candidate of recorder.store.findAnchors(gidNumber, at, 30)) {
-          if (candidate != null && !anchors.includes(candidate) &&
-            recorder.store.anchorTime(gidNumber, candidate) >= freshAfter) anchors.push(candidate);
+          if (candidate != null && !anchors.includes(candidate)) anchors.push(candidate);
           if (anchors.length >= 30) break;
         }
         if (anchors.length >= 30) break;
       }
-      let anchor = savedFresh ? savedScan.anchor_seq : (anchors.shift() ?? null);
-      let latestPage = !savedFresh && anchor == null;
-      if (savedFresh) {
+      let anchor = savedScan?.anchor_seq ?? (anchors.shift() ?? null);
+      let latestPage = !savedScan && anchor == null;
+      if (savedScan) {
         recorder.info('群 ' + getGroupName(gid) + '(' + gid + ') 从 gap_scan 游标续跑' +
           (savedAt ? '，锚点时间 ' + new Date(savedAt * 1000).toLocaleString('zh-CN') : ''));
-      } else if (savedScan) {
-        recorder.info('群 ' + getGroupName(gid) + '(' + gid + ') gap_scan 游标已超过 7 天，忽略并从有效锚点重找');
       }
       let anchorResets = 0;
       let timeoutRetries = 0;
@@ -296,7 +290,7 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
           ' → ' + new Date(gap.to * 1000).toLocaleString('zh-CN'));
         ensureRequest(gidNumber);
         let history;
-        for (;;) {
+        for (; ;) {
           try {
             history = await historyPage(group, anchor, options.historyTimeout ?? 45000);
             break;

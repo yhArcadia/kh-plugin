@@ -150,7 +150,7 @@ export function openStore(DatabaseSync, filename) {
     const autoQueueRows = db.prepare('SELECT group_id FROM auto_backfill_queue ORDER BY position');
     const clearAutoQueue = db.prepare('DELETE FROM auto_backfill_queue');
     const insertAutoQueue = db.prepare('INSERT INTO auto_backfill_queue (group_id, position) VALUES (?,?)');
-    const getGapScan = db.prepare('SELECT anchor_seq FROM gap_scan WHERE group_id=? AND to_at=?');
+    const getGapScan = db.prepare('SELECT anchor_seq,updated_at FROM gap_scan WHERE group_id=? AND to_at=?');
     const saveGapScan = db.prepare('INSERT OR REPLACE INTO gap_scan VALUES (?,?,?,?)');
     const clearGapScan = db.prepare('DELETE FROM gap_scan WHERE group_id=? AND to_at=?');
     const getFloor = db.prepare('SELECT floor_at FROM history_floor WHERE group_id=?');
