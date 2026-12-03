@@ -306,6 +306,17 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
           chainCandidates = [];
         }
       }
+      const groupNow = recorder.store.gapScan(gidNumber, 0);
+      const groupNowAt = groupNow?.anchor_seq ? recorder.store.anchorTime(gidNumber, groupNow.anchor_seq) : 0;
+      if (groupNowAt && groupNowAt >= gap.to) {
+        const chainAt = chainAnchor != null ? recorder.store.anchorTime(gidNumber, chainAnchor) : 0;
+        if (!chainAt || groupNowAt < chainAt) {
+          chainAnchor = groupNow.anchor_seq;
+          chainCandidates = [];
+          recorder.info('群 ' + getGroupName(gid) + '(' + gid + ') 切换到全局游标：' +
+            new Date(groupNowAt * 1000).toLocaleString('zh-CN'));
+        }
+      }
       const savedScan = recorder.store.gapScan(gidNumber, gap.to);
       const savedAt = savedScan?.anchor_seq ? recorder.store.anchorTime(gidNumber, savedScan.anchor_seq) : 0;
       let anchor, latestPage;
