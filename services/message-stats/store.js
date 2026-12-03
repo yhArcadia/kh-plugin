@@ -174,6 +174,8 @@ export function openStore(DatabaseSync, filename) {
     const getAnchorTime = db.prepare('SELECT occurred_at FROM messages WHERE group_id=? AND message_seq=? LIMIT 1');
     const getLatestSeq = db.prepare(`SELECT message_seq FROM messages WHERE group_id=? AND message_seq IS NOT NULL
       ORDER BY occurred_at DESC LIMIT 1`);
+    const getRecoverySeqs = db.prepare('SELECT anchor_seq FROM gap_scan WHERE group_id=? AND to_at<0 ORDER BY to_at DESC');
+    const clearRecoverySeqs = db.prepare('DELETE FROM gap_scan WHERE group_id=? AND to_at<0');
     function addCoverage(gid, kind, from, to, source = 'backfill') {
       if (!(from < to)) return;
       transaction(db, () => {
@@ -316,6 +318,12 @@ export function openStore(DatabaseSync, filename) {
       findAnchors(gid, at, limit = 4) { return findAnchors.all(gid, at, limit).map(row => row.message_seq); },
       anchorTime(gid, seq) { return getAnchorTime.get(gid, seq)?.occurred_at ?? 0; },
       latestMessageSeq(gid) { return getLatestSeq.get(gid)?.message_seq ?? null; },
+      recoveryAnchors(gid) { return getRecoverySeqs.all(gid).map(row => row.anchor_seq); },
+      saveRecoveryAnchors(gid, seqs) {
+        clearRecoverySeqs.run(gid);
+        seqs.slice(0, 10).forEach((seq, index) => saveGapScan.run(gid, -index - 1, seq, Date.now()));
+      },
+      clearRecoveryAnchors(gid) { clearRecoverySeqs.run(gid); },
       write(rows, config, page) {
         if (config?.messageStatsRollup && !rollups) rollups = transaction(db, () => openRollups(db));
         return transaction(db, () => {
