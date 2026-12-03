@@ -56,12 +56,8 @@ async function readHistoryPage(group, seq, timeoutMs, state, fallback = true) {
     try {
       const history = await historyPage(group, seq, Math.min(timeoutMs, 20000), count);
       if (state) {
-        state.count = count;
-        state.good = (state.good || 0) + 1;
-        if (count < 5000 && state.good >= 3) {
-          state.count = order.find(value => value > count) || 5000;
-          state.good = 0;
-        }
+        state.count = count < 5000 ? (order.find(value => value > count) || 5000) : 5000;
+        state.good = 0;
       }
       return history;
     } catch (err) {
@@ -245,7 +241,7 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
     }
     if (typeof options.onPlan === 'function') await options.onPlan(gaps);
     const deadline = Date.now() + 20 * 60000;
-    const pageState = { count: 5000 };
+    const pageState = { count: 1000 };
     const historyFallback = options.historyFallback !== false;
     recorder.info('覆盖补录开始：群 ' + getGroupName(gid) + '(' + gid + ')，目标 ' + days + ' 天，待补 ' + gaps.length + ' 段');
     let pages = 0, inserted = 0, skipped = 0, invalidTotal = 0, gapCount = 0, rawTotal = 0, boundary = false;
@@ -417,7 +413,7 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
         if (!nextAnchors.length && nextAnchor) nextAnchors.push(nextAnchor);
         if (nextAnchors.length) {
           chainAnchor = nextAnchors[0];
-          chainCandidates = nextAnchors.slice(1, 6);
+          chainCandidates = nextAnchors.slice(1, 21);
         }
         const onlyAnchor = history.length === 1 && nextAnchor === anchor && nextOrder === beforeOrder;
         if (history.length && nextOrder >= beforeOrder && !onlyAnchor) throw new Error('历史页没有更早的群序号，已保留覆盖断点');
