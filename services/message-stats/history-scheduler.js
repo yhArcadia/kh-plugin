@@ -91,7 +91,7 @@ export function scheduleBackfill(bot, recorder, pause = delay) {
         try {
           if (!group) throw new Error('协议端未返回群对象');
           await backfillCoverage(recorder, group, gid, self, days, pause,
-            { maxPages: 200, minFrom: resume });
+            { maxPages: 200, minFrom: resume, sessionMinutes: 20 });
         } catch (err) {
           if (err?.code === 'BACKFILL_BUSY') {
             recorder.info('群 ' + getGroupName(gid) + '(' + gid + ') 自动补录暂停：已有补录任务，结束本轮');

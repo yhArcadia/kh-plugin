@@ -240,10 +240,12 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
         new Date(now * 1000).toLocaleString('zh-CN') + '），无需补录';
     }
     if (typeof options.onPlan === 'function') await options.onPlan(gaps);
-    const deadline = Date.now() + 20 * 60000;
+    const sessionMinutes = Math.min(Math.max(Number.isSafeInteger(options.sessionMinutes) ? options.sessionMinutes : 60, 5), 180);
+    const deadline = Date.now() + sessionMinutes * 60000;
     const pageState = { count: 1000 };
     const historyFallback = options.historyFallback !== false;
-    recorder.info('覆盖补录开始：群 ' + getGroupName(gid) + '(' + gid + ')，目标 ' + days + ' 天，待补 ' + gaps.length + ' 段');
+    recorder.info('覆盖补录开始：群 ' + getGroupName(gid) + '(' + gid + ')，目标 ' + days + ' 天，待补 ' +
+      gaps.length + ' 段，单轮上限 ' + sessionMinutes + ' 分钟');
     let pages = 0, inserted = 0, skipped = 0, invalidTotal = 0, gapCount = 0, rawTotal = 0, boundary = false;
     const mark = (from, to, source = 'backfill') => {
       if (!(from < to)) return;
@@ -343,6 +345,7 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
       }
       let timeoutRetries = 0;
       let latestTried = false;
+      let warmResumeTried = false;
       let beforeOrder = Infinity;
       let done = false;
       let gapPages = 0;
@@ -386,7 +389,19 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
               }
               if (!latestTried && gapPages === 0) {
                 let recovered = false;
-                while (recoveryAnchors.length) {
+                // NapCat 重启后进程内 message_seq 映射会清空，旧全局游标和 recovery 锚点都会变成“不存在”。
+                // 先用同一个空洞上一轮留下的断点锚点（上一轮最后成功页的边界锚点，仍在映射里）续跑，
+                // 避免直接退回最新页、把已覆盖的整段区间每轮重扫一遍。
+                if (!warmResumeTried && savedScan?.anchor_seq && savedScan.anchor_seq !== anchor) {
+                  warmResumeTried = true;
+                  recorder.info('全局锚点失效，改从上一轮断点续跑：群 ' + getGroupName(gid) + '(' + gid + ')' +
+                    (savedAt ? '，锚点时间 ' + new Date(savedAt * 1000).toLocaleString('zh-CN') : ''));
+                  await pause(historyDelay());
+                  anchor = savedScan.anchor_seq;
+                  latestPage = false;
+                  recovered = true;
+                }
+                while (!recovered && recoveryAnchors.length) {
                   const next = recoveryAnchors.shift();
                   if (next === anchor) continue;
                   recorder.info('起始锚点失效，改用最近页候选锚点：群 ' + getGroupName(gid) + '(' + gid + ')');
@@ -426,14 +441,17 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
         const progressAt = lastGoodAnchor != null ? recorder.store.anchorTime(gidNumber, lastGoodAnchor) : 0;
         const currentGlobal = recorder.store.gapScan(gidNumber, 0);
         const currentGlobalAt = currentGlobal?.anchor_seq ? recorder.store.anchorTime(gidNumber, currentGlobal.anchor_seq) : 0;
+        // recovery 锚点每次都刷新：重热身阶段（进度比全局游标新）它必须跟着当前页走，
+        // 否则 NapCat 重启后全局游标失效、recovery 还停在旧位置，只能退回最新页。
+        // 全局游标仍然只在向更旧推进时更新，避免近期小空洞覆盖深层进度。
+        if (orderedSeqs.length) {
+          const recovery = [0, 0.1, 0.25, 0.5, 0.75, 0.9, 1]
+            .map(ratio => orderedSeqs[Math.floor((orderedSeqs.length - 1) * ratio)])
+            .filter((value, index, list) => value && list.indexOf(value) === index);
+          recorder.store.saveRecoveryAnchors(gidNumber, recovery);
+          recoveryAnchors = recovery;
+        }
         if (progressAt && (!currentGlobalAt || progressAt <= currentGlobalAt)) {
-          if (orderedSeqs.length) {
-            const recovery = [0, 0.1, 0.25, 0.5, 0.75, 0.9, 1]
-              .map(ratio => orderedSeqs[Math.floor((orderedSeqs.length - 1) * ratio)])
-              .filter((value, index, list) => value && list.indexOf(value) === index);
-            recorder.store.saveRecoveryAnchors(gidNumber, recovery);
-            recoveryAnchors = recovery;
-          }
           recorder.store.saveGapScan(gidNumber, 0, lastGoodAnchor);
         }
         let pageInserted = 0;
