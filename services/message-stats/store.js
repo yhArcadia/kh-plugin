@@ -172,6 +172,8 @@ export function openStore(DatabaseSync, filename) {
     const findAnchors = db.prepare(`SELECT message_seq FROM messages WHERE group_id=? AND occurred_at>=?
       AND message_seq IS NOT NULL ORDER BY occurred_at ASC LIMIT ?`);
     const getAnchorTime = db.prepare('SELECT occurred_at FROM messages WHERE group_id=? AND message_seq=? LIMIT 1');
+    const getLatestSeq = db.prepare(`SELECT message_seq FROM messages WHERE group_id=? AND message_seq IS NOT NULL
+      ORDER BY occurred_at DESC LIMIT 1`);
     function addCoverage(gid, kind, from, to, source = 'backfill') {
       if (!(from < to)) return;
       transaction(db, () => {
@@ -313,6 +315,7 @@ export function openStore(DatabaseSync, filename) {
       findAnchor(gid, at) { return findAnchor.get(gid, at)?.message_seq ?? null; },
       findAnchors(gid, at, limit = 4) { return findAnchors.all(gid, at, limit).map(row => row.message_seq); },
       anchorTime(gid, seq) { return getAnchorTime.get(gid, seq)?.occurred_at ?? 0; },
+      latestMessageSeq(gid) { return getLatestSeq.get(gid)?.message_seq ?? null; },
       write(rows, config, page) {
         if (config?.messageStatsRollup && !rollups) rollups = transaction(db, () => openRollups(db));
         return transaction(db, () => {

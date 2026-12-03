@@ -260,7 +260,8 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
     if (batchGaps.length >= 2 && pages < maxPages && Date.now() < deadline) {
       ensureRequest(gidNumber);
       try {
-        const recentHistory = await historyPage(group, undefined, Math.min(options.historyTimeout ?? 45000, 20000), 200);
+        const recentAnchor = recorder.store.latestMessageSeq(gidNumber);
+        const recentHistory = await historyPage(group, recentAnchor ?? undefined, Math.min(options.historyTimeout ?? 45000, 20000), 200);
         if (!Array.isArray(recentHistory)) throw new Error('历史接口未返回消息列表');
         pages++;
         rawTotal += recentHistory.length;
@@ -413,7 +414,15 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
         if (!nextAnchors.length && nextAnchor) nextAnchors.push(nextAnchor);
         if (nextAnchors.length) {
           chainAnchor = nextAnchors[0];
-          chainCandidates = nextAnchors.slice(1, 21);
+          const indexes = [0, 1, 2, 3, 4,
+            ...[0.01, 0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.99].map(ratio => Math.floor(nextAnchors.length * ratio))];
+          const candidates = [];
+          for (const index of indexes) {
+            const value = nextAnchors[index];
+            if (value && !candidates.includes(value)) candidates.push(value);
+            if (candidates.length >= 20) break;
+          }
+          chainCandidates = candidates.slice(1);
         }
         const onlyAnchor = history.length === 1 && nextAnchor === anchor && nextOrder === beforeOrder;
         if (history.length && nextOrder >= beforeOrder && !onlyAnchor) throw new Error('历史页没有更早的群序号，已保留覆盖断点');
