@@ -266,8 +266,11 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
       }
       const anchors = [];
       for (const at of [...new Set(points)].filter(value => value < Math.floor(Date.now() / 1000))) {
-        const candidate = recorder.store.findAnchor(gidNumber, at);
-        if (candidate != null && !anchors.includes(candidate)) anchors.push(candidate);
+        for (const candidate of recorder.store.findAnchors(gidNumber, at, 30)) {
+          if (candidate != null && !anchors.includes(candidate)) anchors.push(candidate);
+          if (anchors.length >= 30) break;
+        }
+        if (anchors.length >= 30) break;
       }
       let anchor = savedScan ? savedScan.anchor_seq : (anchors.shift() ?? null);
       let latestPage = !savedScan && anchor == null;
