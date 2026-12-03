@@ -317,6 +317,9 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
       let latestTried = false;
       let beforeOrder = Infinity;
       let done = false;
+      let gapPages = 0;
+      let lastGoodAnchor = null;
+      let anchorLost = false;
       gapCount++;
       while (pages < maxPages && Date.now() < deadline) {
         if (!allowed()) throw new Error('采集状态已改变');
@@ -344,13 +347,20 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
                 anchor = chainCandidates.shift();
                 continue;
               }
-              if (!latestTried) {
+              if (!latestTried && gapPages === 0) {
                 latestTried = true;
                 latestPage = true;
-                recorder.info('邻近锚点耗尽，退回最新页：群 ' + getGroupName(gid) + '(' + gid + ')');
+                recorder.info('起始锚点失效，退回最新页：群 ' + getGroupName(gid) + '(' + gid + ')');
                 await pause(historyDelay());
                 anchor = undefined;
                 continue;
+              }
+              if (gapPages > 0) {
+                if (lastGoodAnchor != null) recorder.store.saveGapScan(gidNumber, gap.to, lastGoodAnchor);
+                else recorder.store.clearGapScan(gidNumber, gap.to);
+                recorder.log('群 ' + getGroupName(gid) + '(' + gid + ') 页边界候选耗尽，保留上一页锚点，本轮暂不继续');
+                anchorLost = true;
+                break;
               }
               throw Object.assign(new Error('历史接口无法定位该区间：锚点消息不存在，可能已超出协议端可回取范围'),
                 { code: 'ANCHOR_UNAVAILABLE' });
@@ -358,8 +368,10 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
             throw err;
           }
         }
-        if (boundary) break;
+        if (boundary || anchorLost) break;
         pages++;
+        gapPages++;
+        lastGoodAnchor = anchor;
         let pageInserted = 0;
         if (!Array.isArray(history)) throw new Error('历史接口未返回消息列表');
         rawTotal += history.length;
@@ -414,13 +426,13 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
         if (!nextAnchors.length && nextAnchor) nextAnchors.push(nextAnchor);
         if (nextAnchors.length) {
           chainAnchor = nextAnchors[0];
-          const indexes = [0, 1, 2, 3, 4,
-            ...[0.01, 0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.99].map(ratio => Math.floor(nextAnchors.length * ratio))];
+          const indexes = [0, 1, 2, 3, 4];
+          for (let i = 0; i <= 20; i++) indexes.push(Math.floor((nextAnchors.length - 1) * i / 20));
           const candidates = [];
           for (const index of indexes) {
             const value = nextAnchors[index];
             if (value && !candidates.includes(value)) candidates.push(value);
-            if (candidates.length >= 20) break;
+            if (candidates.length >= 25) break;
           }
           chainCandidates = candidates.slice(1);
         }
