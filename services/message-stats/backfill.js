@@ -289,6 +289,7 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
     }
     let chainAnchor = null;
     let chainCandidates = [];
+    let sampleNextGap = false;
     const groupScan = recorder.store.gapScan(gidNumber, 0);
     const groupScanAt = groupScan?.anchor_seq ? recorder.store.anchorTime(gidNumber, groupScan.anchor_seq) : 0;
     let recoveryAnchors = recorder.store.recoveryAnchors(gidNumber);
@@ -320,7 +321,15 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
       }
       const savedScan = recorder.store.gapScan(gidNumber, gap.to);
       const savedAt = savedScan?.anchor_seq ? recorder.store.anchorTime(gidNumber, savedScan.anchor_seq) : 0;
-      let anchor, latestPage;
+      let sampledGap = false;
+      if (sampleNextGap) {
+        chainAnchor = null;
+        chainCandidates = recorder.store.sampleGapAnchors(gidNumber, gap.from, gap.to);
+        sampleNextGap = false;
+        sampledGap = true;
+        recorder.info('上一段锚点耗尽，顺延到下一段并按比例抽取 ' + chainCandidates.length + ' 个锚点：群 ' +
+          getGroupName(gid) + '(' + gid + ')');
+      }      let anchor, latestPage;
       if (chainAnchor != null || chainCandidates.length) {
         anchor = chainCandidates.length ? chainCandidates.shift() : chainAnchor;
         latestPage = false;
@@ -353,7 +362,12 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
             history = await readHistoryPage(group, anchor, options.historyTimeout ?? 45000, pageState, historyFallback);
             break;
           } catch (err) {
-            if (err?.code === 'HISTORY_TIMEOUT' && timeoutRetries < (options.historyRetries ?? 1)) {
+            if (err?.code === 'HISTORY_TIMEOUT' && chainCandidates.length) {
+              recorder.info('分页超时，改用本页候选锚点：群 ' + getGroupName(gid) + '(' + gid + ')');
+              await pause(historyDelay());
+              anchor = chainCandidates.shift();
+              continue;
+            }            if (err?.code === 'HISTORY_TIMEOUT' && timeoutRetries < (options.historyRetries ?? 1)) {
               timeoutRetries++;
               recorder.info('群 ' + getGroupName(gid) + '(' + gid + ') 第 ' + (pages + 1) + ' 页超时，稍后重试');
               await pause(historyDelay());
@@ -365,6 +379,10 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
                 await pause(historyDelay());
                 anchor = chainCandidates.shift();
                 continue;
+              }
+              if (sampledGap) {
+                anchorLost = true;
+                break;
               }
               if (!latestTried && gapPages === 0) {
                 let recovered = false;
@@ -405,14 +423,19 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
         lastGoodAnchor = anchor;
         const orderedSeqs = [...history].sort((a, b) => Number(b.time) - Number(a.time))
           .map(item => Number(item.message_seq)).filter(value => Number.isSafeInteger(value) && value > 0);
-        if (orderedSeqs.length) {
-          const recovery = [0, 0.1, 0.25, 0.5, 0.75, 0.9, 1]
-            .map(ratio => orderedSeqs[Math.floor((orderedSeqs.length - 1) * ratio)])
-            .filter((value, index, list) => value && list.indexOf(value) === index);
-          recorder.store.saveRecoveryAnchors(gidNumber, recovery);
-          recoveryAnchors = recovery;
+        const progressAt = lastGoodAnchor != null ? recorder.store.anchorTime(gidNumber, lastGoodAnchor) : 0;
+        const currentGlobal = recorder.store.gapScan(gidNumber, 0);
+        const currentGlobalAt = currentGlobal?.anchor_seq ? recorder.store.anchorTime(gidNumber, currentGlobal.anchor_seq) : 0;
+        if (progressAt && (!currentGlobalAt || progressAt <= currentGlobalAt)) {
+          if (orderedSeqs.length) {
+            const recovery = [0, 0.1, 0.25, 0.5, 0.75, 0.9, 1]
+              .map(ratio => orderedSeqs[Math.floor((orderedSeqs.length - 1) * ratio)])
+              .filter((value, index, list) => value && list.indexOf(value) === index);
+            recorder.store.saveRecoveryAnchors(gidNumber, recovery);
+            recoveryAnchors = recovery;
+          }
+          recorder.store.saveGapScan(gidNumber, 0, lastGoodAnchor);
         }
-        if (lastGoodAnchor != null) recorder.store.saveGapScan(gidNumber, 0, lastGoodAnchor);
         let pageInserted = 0;
         if (!Array.isArray(history)) throw new Error('历史接口未返回消息列表');
         rawTotal += history.length;
@@ -526,6 +549,7 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
         await pause(historyDelay());
       }
       if (boundary) break;
+      if (anchorLost) { sampleNextGap = true; continue; }
       if (!done) break;
       if (gapIndex < gaps.length - 1 && pages < maxPages && Date.now() < deadline) await pause(historyDelay());
     }
