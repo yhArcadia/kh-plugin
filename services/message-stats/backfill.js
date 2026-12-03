@@ -22,7 +22,7 @@ let running = false;
 
 export function isBackfillRunning() { return running; }
 
-function historyPage(group, seq, timeoutMs = 45000) {
+function historyPage(group, seq, timeoutMs = 45000, count = 5000) {
   return new Promise((resolve, reject) => {
     let settled = false;
     const timer = setTimeout(() => {
@@ -39,10 +39,28 @@ function historyPage(group, seq, timeoutMs = 45000) {
       fn(value);
     };
     try {
-      Promise.resolve(group.getChatHistory(seq || undefined, 5000, true))
+      Promise.resolve(group.getChatHistory(seq || undefined, count, true))
         .then(value => done(resolve, value), err => done(reject, err));
     } catch (err) { done(reject, err); }
   });
+}
+
+async function readHistoryPage(group, seq, timeoutMs, state, fallback = true) {
+  const preferred = state?.count || 5000;
+  const counts = fallback ? [...new Set([preferred, 2000, 1000])] : [preferred];
+  let last;
+  for (const count of counts) {
+    try {
+      const history = await historyPage(group, seq, Math.min(timeoutMs, 20000), count);
+      if (state) state.count = count;
+      return history;
+    } catch (err) {
+      last = err;
+      if (err?.code !== 'HISTORY_TIMEOUT') throw err;
+      if (state) state.count = count === 5000 ? 2000 : 1000;
+    }
+  }
+  throw last;
 }
 
 // 只接受能无损表示的序号。遇到不支持的协议页时保留断点。
@@ -204,6 +222,7 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
     const retainText = canRetainText(config, gidNumber);
     const textFrom = retainText ? Math.max(now - days * 86400, now - config.messageStatsTextRetentionDays * 86400,
       now - config.messageStatsRetentionDays * 86400, minFrom, floor) : now;
+    recorder.store.pruneGapScans(gidNumber);
     const metricsGaps = gapsFor(metricsFrom, now, coverageRows(recorder.store, gidNumber, 'metrics', now));
     const textGaps = retainText ? gapsFor(textFrom, now, coverageRows(recorder.store, gidNumber, 'text', now)) : [];
     let gaps = unionGaps(metricsGaps, textGaps).sort((a, b) => b.to - a.to);
@@ -213,6 +232,8 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
     }
     if (typeof options.onPlan === 'function') await options.onPlan(gaps);
     const deadline = Date.now() + 20 * 60000;
+    const pageState = { count: 5000 };
+    const historyFallback = options.historyFallback !== false;
     recorder.info('覆盖补录开始：群 ' + getGroupName(gid) + '(' + gid + ')，目标 ' + days + ' 天，待补 ' + gaps.length + ' 段');
     let pages = 0, inserted = 0, skipped = 0, invalidTotal = 0, gapCount = 0, rawTotal = 0, boundary = false;
     const mark = (from, to, source = 'backfill') => {
@@ -230,7 +251,7 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
     if (batchGaps.length >= 2 && pages < maxPages && Date.now() < deadline) {
       ensureRequest(gidNumber);
       try {
-        const recentHistory = await historyPage(group, undefined, options.historyTimeout ?? 45000);
+        const recentHistory = await historyPage(group, undefined, Math.min(options.historyTimeout ?? 45000, 20000), 200);
         if (!Array.isArray(recentHistory)) throw new Error('历史接口未返回消息列表');
         pages++;
         rawTotal += recentHistory.length;
@@ -267,31 +288,21 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
           chainAnchor = null;
           chainCandidates = [];
         }
-      }      const savedScan = recorder.store.gapScan(gidNumber, gap.to);
-      const savedAt = savedScan?.anchor_seq ? recorder.store.anchorTime(gidNumber, savedScan.anchor_seq) : 0;
-      const points = [gap.to, gap.to + 3600, gap.to + 21600, gap.to + 86400, gap.to + 604800];
-      if (savedScan?.anchor_seq && savedAt) points.push(savedAt + 1, savedAt + 3600, savedAt + 21600, savedAt + 86400);
-      const anchors = [];
-      for (const at of [...new Set(points)].filter(value => value < Math.floor(Date.now() / 1000))) {
-        for (const candidate of recorder.store.findAnchors(gidNumber, at, 30)) {
-          if (candidate != null && !anchors.includes(candidate)) anchors.push(candidate);
-          if (anchors.length >= 30) break;
-        }
-        if (anchors.length >= 30) break;
       }
+      const savedScan = recorder.store.gapScan(gidNumber, gap.to);
+      const savedAt = savedScan?.anchor_seq ? recorder.store.anchorTime(gidNumber, savedScan.anchor_seq) : 0;
       let anchor, latestPage;
       if (chainAnchor != null || chainCandidates.length) {
         anchor = chainCandidates.length ? chainCandidates.shift() : chainAnchor;
         latestPage = false;
       } else {
-        anchor = savedScan?.anchor_seq ?? (anchors.shift() ?? null);
+        anchor = savedScan?.anchor_seq ?? null;
         latestPage = !savedScan && anchor == null;
         if (savedScan) {
           recorder.info('群 ' + getGroupName(gid) + '(' + gid + ') 从 gap_scan 游标续跑' +
             (savedAt ? '，锚点时间 ' + new Date(savedAt * 1000).toLocaleString('zh-CN') : ''));
         }
       }
-      let anchorResets = 0;
       let timeoutRetries = 0;
       let latestTried = false;
       let beforeOrder = Infinity;
@@ -307,7 +318,7 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
         let history;
         for (;;) {
           try {
-            history = await historyPage(group, anchor, options.historyTimeout ?? 45000);
+            history = await readHistoryPage(group, anchor, options.historyTimeout ?? 45000, pageState, historyFallback);
             break;
           } catch (err) {
             if (err?.code === 'HISTORY_TIMEOUT' && timeoutRetries < (options.historyRetries ?? 1)) {
@@ -321,13 +332,6 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
                 recorder.info('链式锚点失效，尝试本页更早候选：群 ' + getGroupName(gid) + '(' + gid + ')');
                 await pause(historyDelay());
                 anchor = chainCandidates.shift();
-                continue;
-              }
-              if (anchors.length) {
-                anchorResets++;
-                recorder.info('补录断点已失效，尝试邻近锚点：群 ' + getGroupName(gid) + '(' + gid + ')');
-                await pause(historyDelay());
-                anchor = anchors.shift();
                 continue;
               }
               if (!latestTried) {

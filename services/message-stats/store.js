@@ -153,6 +153,9 @@ export function openStore(DatabaseSync, filename) {
     const getGapScan = db.prepare('SELECT anchor_seq,updated_at FROM gap_scan WHERE group_id=? AND to_at=?');
     const saveGapScan = db.prepare('INSERT OR REPLACE INTO gap_scan VALUES (?,?,?,?)');
     const clearGapScan = db.prepare('DELETE FROM gap_scan WHERE group_id=? AND to_at=?');
+    const pruneGapScan = db.prepare(`DELETE FROM gap_scan WHERE group_id=? AND EXISTS (
+      SELECT 1 FROM stats_coverage c WHERE c.group_id=gap_scan.group_id AND c.kind='metrics'
+      AND c.from_at<gap_scan.to_at AND c.to_at>gap_scan.to_at)`);
     const getFloor = db.prepare('SELECT floor_at FROM history_floor WHERE group_id=?');
     const setFloor = db.prepare('INSERT OR REPLACE INTO history_floor VALUES (?,?,?,?)');
     const getMaintenance = db.prepare('SELECT value FROM stats_maintenance WHERE name=?');
@@ -277,6 +280,7 @@ export function openStore(DatabaseSync, filename) {
       gapScan(gid, to) { return getGapScan.get(gid, to) ?? null; },
       saveGapScan(gid, to, anchor) { saveGapScan.run(gid, to, anchor ?? null, Math.floor(Date.now() / 1000)); },
       clearGapScan(gid, to) { clearGapScan.run(gid, to); },
+      pruneGapScans(gid) { pruneGapScan.run(gid); },
       autoQueue() { return autoQueueRows.all().map(row => row.group_id); },
       saveAutoQueue(ids) {
         transaction(db, () => {
