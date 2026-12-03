@@ -291,6 +291,7 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
     let chainCandidates = [];
     const groupScan = recorder.store.gapScan(gidNumber, 0);
     const groupScanAt = groupScan?.anchor_seq ? recorder.store.anchorTime(gidNumber, groupScan.anchor_seq) : 0;
+    let recoveryAnchor = recorder.store.gapScan(gidNumber, -1)?.anchor_seq ?? null;
     if (groupScan?.anchor_seq && groupScanAt >= gaps[0].to) {
       chainAnchor = groupScan.anchor_seq;
       recorder.info('群 ' + getGroupName(gid) + '(' + gid + ') 从全局回填游标续跑' +
@@ -366,6 +367,15 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
                 continue;
               }
               if (!latestTried && gapPages === 0) {
+                if (recoveryAnchor && recoveryAnchor !== anchor) {
+                  const next = recoveryAnchor;
+                  recoveryAnchor = null;
+                  recorder.info('起始锚点失效，改用最近页锚点：群 ' + getGroupName(gid) + '(' + gid + ')');
+                  await pause(historyDelay());
+                  anchor = next;
+                  latestPage = false;
+                  continue;
+                }
                 latestTried = true;
                 latestPage = true;
                 recorder.info('起始锚点失效，退回最新页：群 ' + getGroupName(gid) + '(' + gid + ')');
@@ -390,6 +400,9 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
         pages++;
         gapPages++;
         lastGoodAnchor = anchor;
+        const newestSeq = [...history].sort((a, b) => Number(b.time) - Number(a.time))
+          .map(item => Number(item.message_seq)).find(value => Number.isSafeInteger(value) && value > 0);
+        if (newestSeq) recorder.store.saveGapScan(gidNumber, -1, newestSeq);
         if (lastGoodAnchor != null) recorder.store.saveGapScan(gidNumber, 0, lastGoodAnchor);
         let pageInserted = 0;
         if (!Array.isArray(history)) throw new Error('历史接口未返回消息列表');
@@ -511,7 +524,10 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
       return '本轮补录 ' + gapCount + ' 段，读取历史 ' + rawTotal + ' 条，新增指标 ' + inserted + ' 条；该群可回取历史已到下界，后续不再尝试更早区间';
     }
     const remaining = remainCount(recorder.store, gidNumber, retainText, metricsFrom, textFrom, now);
-    if (!remaining) recorder.store.clearGapScan(gidNumber, 0);
+    if (!remaining) {
+      recorder.store.clearGapScan(gidNumber, 0);
+      recorder.store.clearGapScan(gidNumber, -1);
+    }
     return '本轮补录 ' + gapCount + ' 段，读取历史 ' + rawTotal + ' 条，新增指标 ' + inserted + ' 条，跳过无稳定 ID ' + skipped +
       ' 条、坏数据 ' + invalidTotal + ' 条' +
       (remaining ? '；仍有未覆盖区间，可再次发送同一指令继续' : '；目标范围已补齐');
