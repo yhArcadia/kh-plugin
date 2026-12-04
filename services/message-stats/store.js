@@ -11,7 +11,7 @@
 
 import { openRollups } from './rollups.js';
 import { canRetainText } from './event.js';
-import { initialSchema, textSchema } from './schema.js';
+import { initialSchema, textSchema, mentionsSchema } from './schema.js';
 import { countColumns } from './event.js';
 
 const columns = ['dedupe_key', 'message_id', 'message_seq', 'group_id', 'user_id', 'self_id',
@@ -47,7 +47,7 @@ export function openStore(DatabaseSync, filename) {
   try {
     db.exec('PRAGMA busy_timeout=1000; PRAGMA foreign_keys=ON');
     const { user_version: version } = db.prepare('PRAGMA user_version').get();
-    if (version > 4) throw Object.assign(new Error('统计库版本 ' + version + ' 高于当前版本 4'), { code: 'STATS_SCHEMA' });
+    if (version > 5) throw Object.assign(new Error('统计库版本 ' + version + ' 高于当前版本 5'), { code: 'STATS_SCHEMA' });
     if (!version && db.prepare("SELECT 1 FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' LIMIT 1").get()) {
       throw Object.assign(new Error('统计库包含未识别的旧表，请先核对文件'), { code: 'STATS_SCHEMA' });
     }
@@ -102,6 +102,10 @@ export function openStore(DatabaseSync, filename) {
       )`);
       db.exec('PRAGMA user_version=4');
     });
+    if (version < 5) transaction(db, () => {
+      db.exec(mentionsSchema);
+      db.exec('PRAGMA user_version=5');
+    });
     const insert = db.prepare('INSERT INTO messages (' + columns.join(', ') + ') VALUES (' +
       columns.map(() => '?').join(', ') + ') ON CONFLICT(dedupe_key) DO NOTHING');
     const group = snapshotStatement(db, 'groups', ['group_id'], ['group_name']);
@@ -112,6 +116,10 @@ export function openStore(DatabaseSync, filename) {
     const rememberRecall = db.prepare('INSERT INTO recalled_messages (dedupe_key, created_at) VALUES (?,?) ON CONFLICT DO NOTHING');
     const pruneRecall = db.prepare('DELETE FROM recalled_messages WHERE dedupe_key IN (SELECT dedupe_key FROM recalled_messages WHERE created_at < ? LIMIT 5000)');
     const existingMessage = db.prepare('SELECT id FROM messages WHERE dedupe_key=? AND user_id=? AND occurred_at=?');
+    const dedupeUser = db.prepare('SELECT user_id FROM messages WHERE dedupe_key=?');
+    const saveMention = db.prepare(`INSERT INTO message_mentions
+      (message_row_id, group_id, user_id, kind, target_id, target_message_id, occurred_at, local_date, n)
+      VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(message_row_id, kind, target_id) DO NOTHING`);
     const saveText = db.prepare(`INSERT INTO message_texts
       SELECT ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM recalled_messages WHERE dedupe_key=?)
       ON CONFLICT(message_row_id) DO NOTHING`);
@@ -345,16 +353,19 @@ export function openStore(DatabaseSync, filename) {
           let missingId = 0;
           let textsWritten = 0;
           const now = Math.floor(Date.now() / 1000);
+          const pendingMentions = [];
           for (const row of rows) {
             const result = insert.run(...columns.map(key => key === 'created_at' ? now : row[key]));
             const { group_id, user_id, occurred_at: at } = row;
-            if (row.text && canRetainText(config, group_id) && at >= now - config.messageStatsTextRetentionDays * 86400) {
-              const rowId = result.changes ? result.lastInsertRowid : existingMessage.get(row.dedupe_key, user_id, at)?.id;
-              if (rowId && saveText.run(rowId, group_id, user_id, at, row.text, row.dedupe_key).changes) {
+            const rowId = result.changes ? Number(result.lastInsertRowid)
+              : existingMessage.get(row.dedupe_key, user_id, at)?.id;
+            if (rowId && row.text && canRetainText(config, group_id) && at >= now - config.messageStatsTextRetentionDays * 86400) {
+              if (saveText.run(rowId, group_id, user_id, at, row.text, row.dedupe_key).changes) {
                 trimMember.run(group_id, user_id, 5000, config.messageStatsTextPerUser);
                 textsWritten++;
               }
             }
+            if (rowId && row.mentions?.length) pendingMentions.push({ row, rowId, at });
             if (!result.changes) continue;
             if (config?.messageStatsRollup) rollups.add(row, result.lastInsertRowid, config.messageStatsHourlyDays);
             group.run(group_id, row.group_name, at, at);
@@ -362,6 +373,20 @@ export function openStore(DatabaseSync, filename) {
             member.run(group_id, user_id, row.nickname, row.card, row.title, row.role, at, at);
             inserted++;
             if (row.message_id === null) missingId++;
+          }
+          // 二阶段写入 @/回复 关系：同批消息都入库后再反查回复对象，
+          // 重复消息（回填重扫、多 Bot 同群）只补缺失关系行，不重复累计。
+          for (const { row, rowId, at } of pendingMentions) {
+            for (const mention of row.mentions) {
+              let targetId = Number(mention.target_id);
+              if (mention.kind === 'reply' && mention.target_message_id) {
+                const target = dedupeUser.get('mid:' + row.group_id + ':' + mention.target_message_id);
+                if (target) targetId = target.user_id;
+              }
+              if (!Number.isSafeInteger(targetId)) continue;
+              saveMention.run(rowId, row.group_id, row.user_id, mention.kind, targetId,
+                mention.target_message_id ?? null, at, row.local_date, mention.n ?? 1);
+            }
           }
           if (page) {
             if (page.done && !page.automatic) finish.run(...page.key);

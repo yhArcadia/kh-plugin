@@ -22,7 +22,28 @@ let running = false;
 
 export function isBackfillRunning() { return running; }
 
-function historyPage(group, seq, timeoutMs = 45000, count = 5000) {
+// 历史接口的可回取下界：同一位置连续两轮都“只剩锚点”才落库，避免把临时异常当成永久边界。
+// 落库后 metricsFrom/textFrom 会以它为下界，补录不再反复重试同一段不可达区间。
+export function noteHistoryFloor(recorder, gid, candidateAt) {
+  const store = recorder.store;
+  const candidateKey = 'floor_candidate:' + gid;
+  const hitsKey = 'floor_hits:' + gid;
+  const previous = Number(store.maintenance(candidateKey) || 0);
+  const hits = Number(store.maintenance(hitsKey) || 0);
+  const count = previous && Math.abs(previous - candidateAt) <= 6 * 3600 ? hits + 1 : 1;
+  store.setMaintenance(candidateKey, candidateAt);
+  store.setMaintenance(hitsKey, count);
+  if (count < 2) return { confirmed: false, hits: count };
+  store.setHistoryFloor(gid, Math.min(previous, candidateAt), 'protocol');
+  store.setMaintenance(candidateKey, '');
+  store.setMaintenance(hitsKey, '');
+  store.clearGapScan(gid, 0);
+  store.clearRecoveryAnchors(gid);
+  store.setMaintenance('recovery_gap:' + gid, '');
+  return { confirmed: true, hits: count };
+}
+
+function historyPage(group, seq, timeoutMs = 45000, count = 3500) {
   return new Promise((resolve, reject) => {
     let settled = false;
     const timer = setTimeout(() => {
@@ -46,8 +67,8 @@ function historyPage(group, seq, timeoutMs = 45000, count = 5000) {
 }
 
 async function readHistoryPage(group, seq, timeoutMs, state, fallback = true) {
-  const order = [1000, 2000, 3000, 5000];
-  const preferred = state?.count || 5000;
+  const order = [1000, 2000, 3000, 3500];
+  const preferred = state?.count || 3500;
   const counts = fallback
     ? [preferred, ...order.filter(count => count < preferred).reverse()]
     : [preferred];
@@ -56,7 +77,7 @@ async function readHistoryPage(group, seq, timeoutMs, state, fallback = true) {
     try {
       const history = await historyPage(group, seq, Math.min(timeoutMs, 20000), count);
       if (state) {
-        state.count = count < 5000 ? (order.find(value => value > count) || 5000) : 5000;
+        state.count = count < 3500 ? (order.find(value => value > count) || 3500) : 3500;
         state.good = 0;
       }
       return history;
@@ -240,10 +261,20 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
         new Date(now * 1000).toLocaleString('zh-CN') + '），无需补录';
     }
     if (typeof options.onPlan === 'function') await options.onPlan(gaps);
-    const sessionMinutes = Math.min(Math.max(Number.isSafeInteger(options.sessionMinutes) ? options.sessionMinutes : 60, 5), 180);
+    const sessionMinutes = Math.min(Math.max(Number.isSafeInteger(options.sessionMinutes) ? options.sessionMinutes : 40, 5), 180);
     const deadline = Date.now() + sessionMinutes * 60000;
     const pageState = { count: 1000 };
     const historyFallback = options.historyFallback !== false;
+    // 连续超时/断线保护：NapCat 被大页压住时请求会整片超时，继续扫射只会把
+    // 适配器（60s 超时即 ws.terminate）和协议端拖进断连风暴，所以直接停轮 + 冷却。
+    const maxTimeouts = Number.isSafeInteger(options.maxTimeouts) && options.maxTimeouts > 0 ? options.maxTimeouts : 6;
+    const alive = typeof options.alive === 'function' ? options.alive : null;
+    let consecutiveTimeouts = 0;
+    const ensureOnline = () => {
+      if (!alive || alive()) return;
+      trip('协议端连接断开', 5 * 60 * 1000);
+      throw Object.assign(new Error('协议端连接已断开，暂停本轮补录'), { code: 'BACKFILL_OFFLINE' });
+    };
     recorder.info('覆盖补录开始：群 ' + getGroupName(gid) + '(' + gid + ')，目标 ' + days + ' 天，待补 ' +
       gaps.length + ' 段，单轮上限 ' + sessionMinutes + ' 分钟');
     let pages = 0, inserted = 0, skipped = 0, invalidTotal = 0, gapCount = 0, rawTotal = 0, boundary = false;
@@ -259,6 +290,7 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
     // 近期多个小空洞常常来自同一批 live 断线。先共用一次最新页判空，
     // 避免为每个几秒的空洞重复拉同一页 99 条消息。
     const batchGaps = gaps;
+    ensureOnline();
     if (batchGaps.length >= 2 && pages < maxPages && Date.now() < deadline) {
       ensureRequest(gidNumber);
       try {
@@ -357,6 +389,7 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
       let anchorLost = false;
       gapCount++;
       while (pages < maxPages && Date.now() < deadline) {
+        ensureOnline();
         if (!allowed()) throw new Error('采集状态已改变');
         const pageNo = pages + 1;
         recorder.info('群 ' + getGroupName(gid) + '(' + gid + ') 补录第 ' + pageNo +
@@ -367,8 +400,19 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
         for (;;) {
           try {
             history = await readHistoryPage(group, anchor, options.historyTimeout ?? 45000, pageState, historyFallback);
+            consecutiveTimeouts = 0;
             break;
           } catch (err) {
+            if (err?.code === 'HISTORY_TIMEOUT') {
+              ensureOnline();
+              consecutiveTimeouts++;
+              if (consecutiveTimeouts >= maxTimeouts) {
+                trip('历史接口连续超时 ' + consecutiveTimeouts + ' 次', 10 * 60 * 1000);
+                throw Object.assign(new Error('历史接口连续超时 ' + consecutiveTimeouts + ' 次，暂停本轮补录'), {
+                  code: 'BACKFILL_TIMEOUT'
+                });
+              }
+            }
             if (err?.code === 'HISTORY_TIMEOUT' && chainCandidates.length) {
               recorder.info('分页超时，改用本页候选锚点：群 ' + getGroupName(gid) + '(' + gid + ')');
               await pause(historyDelay());
@@ -531,7 +575,22 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
             mark(gap.from, gap.to);
             recorder.store.clearGapScan(gidNumber, gap.to);
           } else {
-            recorder.info('群 ' + getGroupName(gid) + '(' + gid + ') 历史页只剩锚点且未到达区间下界，保留空洞');
+            // 页里只剩锚点自己 = 锚点之前没有更早的历史。只有当我们已经翻到已覆盖区间的底部
+            // （锚点时间不晚于现有覆盖起点）才把它当作“协议端下界”候选，避免近期小空洞误判。
+            const coveredStart = Math.min(...recorder.store.coverage(gidNumber, 'metrics').map(row => row.from_at));
+            if (oldest <= coveredStart) {
+              const floor = noteHistoryFloor(recorder, gidNumber, oldest);
+              if (floor.confirmed) {
+                recorder.store.clearGapScan(gidNumber, gap.to);
+                recorder.info('群 ' + getGroupName(gid) + '(' + gid + ') 历史接口可回取下界确认为 ' +
+                  new Date(oldest * 1000).toLocaleString('zh-CN') + '，后续不再尝试更早区间');
+              } else {
+                recorder.info('群 ' + getGroupName(gid) + '(' + gid + ') 历史页只剩锚点，下界候选 ' +
+                  new Date(oldest * 1000).toLocaleString('zh-CN') + '（第 ' + floor.hits + ' 次确认，需连续 2 轮）');
+              }
+            } else {
+              recorder.info('群 ' + getGroupName(gid) + '(' + gid + ') 历史页只剩锚点且未到达区间下界，保留空洞');
+            }
           }
           done = true;
           break;

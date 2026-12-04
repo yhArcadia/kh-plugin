@@ -120,3 +120,21 @@ CREATE TABLE message_texts (
 CREATE INDEX idx_texts_member_time ON message_texts(group_id, user_id, occurred_at, message_row_id);
 CREATE INDEX idx_texts_time ON message_texts(occurred_at);
 `;
+
+export const mentionsSchema = `
+CREATE TABLE IF NOT EXISTS message_mentions (
+  message_row_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+  group_id    INTEGER NOT NULL,
+  user_id     INTEGER NOT NULL,
+  kind        TEXT NOT NULL,
+  target_id   INTEGER NOT NULL,
+  target_message_id TEXT,
+  occurred_at INTEGER NOT NULL,
+  local_date  INTEGER NOT NULL,
+  n           INTEGER NOT NULL DEFAULT 1,
+  PRIMARY KEY (message_row_id, kind, target_id)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS idx_mentions_pair ON message_mentions(group_id, user_id, target_id, occurred_at);
+CREATE INDEX IF NOT EXISTS idx_mentions_target ON message_mentions(group_id, target_id, user_id, occurred_at);
+CREATE INDEX IF NOT EXISTS idx_mentions_time ON message_mentions(occurred_at);
+`;

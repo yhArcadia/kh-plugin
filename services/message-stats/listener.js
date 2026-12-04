@@ -89,6 +89,8 @@ export async function messageStatsStatus(gid) {
       if (gid) {
         const gaps = gapsFor(targetFrom, now, coverageRows(recorder.store, Number(gid), 'metrics', now));
         lines.push('本群覆盖：' + (gaps.length ? '待补 ' + gaps.length + ' 段' : '已覆盖'));
+        const floor = recorder.store.historyFloor(Number(gid));
+        if (floor) lines.push('可回溯下界：' + new Date(floor * 1000).toLocaleString('zh-CN') + '（协议端更早历史不可取）');
       }
       pendingSummary ??= readStats(recorder.filename).finally(() => { pendingSummary = null; });
       const { total, recent, earliest, size, wal, texts } = await pendingSummary;

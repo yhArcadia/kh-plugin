@@ -70,6 +70,13 @@ export function normalizeGroupMessage(e, config, isGroupAllowed) {
   const message_seq = Number.isSafeInteger(seqNumber) && seqNumber !== 0 ? seqNumber : null;
   const segments = Array.isArray(e.message) ? e.message : [e.message];
   const counts = Object.fromEntries(countColumns.map(column => [column, 0]));
+  const mentions = new Map();
+  const addMention = (kind, targetId, extra) => {
+    const key = kind + ':' + targetId;
+    const current = mentions.get(key);
+    if (current) current.n++;
+    else mentions.set(key, { kind, target_id: targetId, n: 1, ...extra });
+  };
   let type_mask = 0;
   let card_kind = null;
   let text = '';
@@ -80,6 +87,17 @@ export function normalizeGroupMessage(e, config, isGroupAllowed) {
     type_mask |= bit;
     if (type === 'text') text += typeof segment === 'string' ? segment : String(segment.text ?? '');
     if (type === 'json' || type === 'xml') card_kind ??= cardKind(type, segment.data);
+    if (type === 'at') {
+      if (segment.qq === 'all') addMention('at_all', -1);
+      else {
+        const target = positiveId(segment.qq);
+        if (target) addMention('at', target);
+      }
+    } else if (type === 'reply') {
+      const targetMessageId = typeof segment.id === 'string' && segment.id
+        ? segment.id : Number.isSafeInteger(segment.id) ? String(segment.id) : null;
+      if (targetMessageId) addMention('reply', 0, { target_message_id: targetMessageId });
+    }
   }
   if (card_kind) type_mask |= 8192;
   const primary_type = priority.find(type => type_mask & (type === 'card' ? 8192 : types[type][0])) || 'other';
@@ -89,7 +107,7 @@ export function normalizeGroupMessage(e, config, isGroupAllowed) {
     ...(message_id !== null && text && canRetainText(config, group_id) ? { text } : {}),
     occurred_at, local_month, local_date, local_hour: local_date * 100 + date.getUTCHours(),
     primary_type, type_mask, card_kind, text_chars: Array.from(text.trim()).length,
-    segment_count: segments.length, ...counts, group_name: str(e.group_name),
+    segment_count: segments.length, ...counts, mentions: [...mentions.values()], group_name: str(e.group_name),
     nickname: str(e.sender?.nickname), card: str(e.sender?.card), title: str(e.sender?.title), role: str(e.sender?.role)
   };
 }

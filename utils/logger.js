@@ -11,7 +11,7 @@
 
 import { getPluginVersion } from '../components/version.js';
 
-const subVersion = 24
+const subVersion = 2
 const subMark = subVersion < 1 ? '' : String.fromCharCode(97 + subVersion - 1)
 const PREFIX = `[kh-plugin ${getPluginVersion()}${subMark}]`;
 

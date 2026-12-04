@@ -129,6 +129,7 @@ export class MessageStats extends plugin {
     const days = Number(e.msg.match(/(\d+)天$/)?.[1] ?? Math.min(defaultDays, config.messageStatsRetentionDays));
     try {
       const result = await backfillCoverage(currentRecorder(), e.group, e.group_id, e.self_id, days, undefined, {
+        alive: () => { const ws = e.bot?.ws; return !ws || ws.readyState === 1; },
         onPlan: async gaps => {
           const format = value => new Date(value * 1000).toLocaleString('zh-CN',
             { timeZone: 'Asia/Shanghai', hour12: false });
