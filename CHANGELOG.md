@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-08-06 19:58:55
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-02 22:43:10
+ * @LastEditTime: 2026-10-11 12:53:49
  * @FilePath: /kh-plugin/CHANGELOG.md
  * @Description: 更新日志
  * 
@@ -10,13 +10,13 @@
 -->
 # Changelog
 
-# 2.2.0
-
-* 新增**发言统计**功能
-
 # 2.1.12
 
 * 排行榜类改为引用回复
+
+# 2.1.11
+
+* `#加群大王`和`#最亲群友`不再展示没有任何额外共同群的群友。
 
 # 2.1.0 ~ 2.1.10
 
@@ -33,7 +33,6 @@
 * 增加了对html缓存文件的统计和清理。
 * 新增`#lououvre`、`#卢浮宫`：用于生成one-last-image风格化滤镜图片。
 * 更改了`#卢浮宫`的帮助文案和水印效果，并移除了单独的`#线稿`指令。
-* `#加群大王`和`#最亲群友`不再展示没有任何额外共同群的群友。
 
 # 2.0.x
 

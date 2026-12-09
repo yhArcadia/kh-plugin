@@ -33,7 +33,6 @@ export function getRawConfig() { return _config; }
 
 export function refreshConfig() {
   _config = reloadConfig();
-  globalThis.Bot?.emit?.('kh.messageStatsConfigChanged');
   _memberUpdater = createMemberUpdater({ redis, config: _config, headsDir });
   const state = globalThis.__whoAreYouRuntime;
   if (state?.scheduler) {

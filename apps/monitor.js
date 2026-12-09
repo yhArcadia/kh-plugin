@@ -7,8 +7,6 @@ import {
 } from '../components/runtime.js';
 import { log } from '../utils/logger.js';
 import { isGroupAllowed } from '../utils/group-policy.js';
-import { statsDbPath } from '../components/paths.js';
-import { registerMessageStats } from '../services/message-stats/listener.js';
 
 const MONITOR_LISTENER_KEY = Symbol.for('kh-plugin.monitor.message-group-listener');
 
@@ -48,13 +46,6 @@ export class Monitor extends BaseApp {
             log.w?.('实时监听注册失败：Bot.on 不可用。');
             return;
         }
-        registerMessageStats(bot, {
-            filename: statsDbPath, config, isGroupAllowed, log: log.w, info: log.i,
-            notify(message) {
-                Promise.resolve().then(() => bot.sendMasterMsg?.('[kh-plugin] ' + message))
-                    .catch(err => log.w('发言统计状态通知失败', err));
-            }
-        });
         if (globalThis[MONITOR_LISTENER_KEY]) return;
 
         const handler = event => {

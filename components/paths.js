@@ -18,7 +18,6 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 export const pluginRoot = path.resolve(__dirname, '..');
-export const statsDbPath = path.join(pluginRoot, 'data', 'message-stats.sqlite');
 export const dataRoot = path.join(process.cwd(), 'data', 'who_are_you_plugin'); //兼容旧版数据目录，对应Yunzai/data/who_are_you_plugin，该处没有头像时才采用插件内data目录。
 const legacyHeadsDir = path.join(dataRoot, 'heads');
 const pluginHeadsDir = path.join(pluginRoot, 'data', 'heads');
