@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-08-12 18:26:02
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-10-04 15:38:31
+ * @LastEditTime: 2026-12-02 22:43:39
  * @FilePath: /kh-plugin/components/config.js
  * @Description: 配置文件管理
  * 
@@ -61,6 +61,19 @@ function normalizeNotifyRules(value) {
 
 /** 正常运行时 default_config.yaml 是用户配置默认值的唯一来源。 */
 export const defaultConfig = Object.freeze({
+  messageStatsEnabled: true,
+  messageStatsRetentionDays: 730,
+  messageStatsExcludeGroups: [],
+  messageStatsRetainText: false,
+  messageStatsTextGroups: [],
+  messageStatsTextRetentionDays: 90,
+  messageStatsTextPerUser: 2000,
+  messageStatsOthersDetail: 'admin',
+  messageStatsRollup: false,
+  messageStatsHourlyDays: 180,
+  messageStatsBackfillDays: 0,
+  messageStatsAutoBackfillDays: 30,
+  messageStatsBackfill: 'manual',
   linkedGroups: [],
   maxSaveLength: 100,
   maxRenderLength: 10,
@@ -87,8 +100,11 @@ export const defaultConfig = Object.freeze({
 });
 
 const configFields = Object.freeze(Object.keys(defaultConfig));
-const numericFields = new Set(['maxSaveLength', 'maxRenderLength', 'reverseHistoryThreshold', 'maxNotifyRenderLength', 'monitorCD', 'rankLimit', 'renderScale']);
-const arrayFields = new Set(['linkedGroups', 'autoUpdateGroups', 'notifyGroups', 'leaveNoticeGroups', 'groupWhitelist', 'groupBlacklist', 'userBlacklist', 'divingGroups']);
+const hiddenTextFields = new Set(['messageStatsRetainText', 'messageStatsTextGroups', 'messageStatsTextRetentionDays', 'messageStatsTextPerUser']);
+const numericFields = new Set(['maxSaveLength', 'maxRenderLength', 'reverseHistoryThreshold', 'maxNotifyRenderLength', 'monitorCD', 'rankLimit', 'renderScale',
+  'messageStatsRetentionDays', 'messageStatsTextRetentionDays', 'messageStatsTextPerUser', 'messageStatsHourlyDays', 'messageStatsBackfillDays', 'messageStatsAutoBackfillDays']);
+const arrayFields = new Set(['linkedGroups', 'autoUpdateGroups', 'notifyGroups', 'leaveNoticeGroups', 'groupWhitelist', 'groupBlacklist', 'userBlacklist', 'divingGroups',
+  'messageStatsExcludeGroups', 'messageStatsTextGroups']);
 const header = `# =======================================
 # 请将需要自定义的配置项从 default_config.yaml 复制到本文件并填写值。未在这里定义的配置将采用default_config.yaml的默认值。
 # 修改后即时生效。
@@ -120,11 +136,48 @@ function normalizeLinkedGroups(value) {
     .filter(group => group.length > 0);
 }
 
+let previousStatsConfig;
+
+function normalizeStatsConfig(config) {
+  const { messageStatsEnabled, messageStatsRetentionDays, messageStatsExcludeGroups } = config;
+  if (typeof messageStatsEnabled !== 'boolean') throw new Error('messageStatsEnabled 必须为布尔值');
+  if (!Number.isSafeInteger(messageStatsRetentionDays) || messageStatsRetentionDays < 1) {
+    throw new Error('messageStatsRetentionDays 必须为正整数');
+  }
+  const { messageStatsRetainText, messageStatsTextGroups, messageStatsTextRetentionDays, messageStatsTextPerUser, messageStatsOthersDetail } = config;
+  if (typeof messageStatsRetainText !== 'boolean') throw new Error('messageStatsRetainText 必须为布尔值');
+  for (const [name, value] of Object.entries({ messageStatsTextRetentionDays, messageStatsTextPerUser })) {
+    if (!Number.isSafeInteger(value) || value < 1) throw new Error(name + ' 必须为正整数');
+  }
+  if (typeof config.messageStatsRollup !== 'boolean' || !Number.isSafeInteger(config.messageStatsHourlyDays) || config.messageStatsHourlyDays < 1) throw Error('长期趋势配置无效');
+  if (!Number.isSafeInteger(config.messageStatsBackfillDays) || config.messageStatsBackfillDays < 0) throw new Error('补录天数须为非负整数');
+  if (!Number.isSafeInteger(config.messageStatsAutoBackfillDays) || config.messageStatsAutoBackfillDays < 0) throw new Error('自动补录天数须为非负整数');
+  if (!['off', 'manual', 'on'].includes(config.messageStatsBackfill)) throw new Error('补录模式无效');
+  if (!['off', 'admin', 'master'].includes(messageStatsOthersDetail)) throw new Error('无效的他人统计查询权限');
+  if (!Array.isArray(messageStatsTextGroups) || messageStatsTextGroups.some(id =>
+    !/^\d+$/.test(String(id)) || !Number.isSafeInteger(Number(id)) || Number(id) <= 0)) {
+    throw new Error('messageStatsTextGroups 必须为有效群号数组');
+  }
+  if (!Array.isArray(messageStatsExcludeGroups) || messageStatsExcludeGroups.some(id =>
+    !/^\d+$/.test(String(id)) || !Number.isSafeInteger(Number(id)) || Number(id) <= 0)) {
+    throw new Error('messageStatsExcludeGroups 必须为有效群号数组');
+  }
+  return {
+    messageStatsEnabled, messageStatsRetentionDays, messageStatsRetainText, messageStatsTextRetentionDays,
+    messageStatsRollup: config.messageStatsRollup, messageStatsHourlyDays: config.messageStatsHourlyDays,
+    messageStatsBackfill: config.messageStatsBackfill, messageStatsBackfillDays: config.messageStatsBackfillDays,
+    messageStatsAutoBackfillDays: config.messageStatsAutoBackfillDays,
+    messageStatsTextPerUser, messageStatsOthersDetail, messageStatsTextGroups: [...new Set(messageStatsTextGroups.map(Number))],
+    messageStatsExcludeGroups: [...new Set(messageStatsExcludeGroups.map(Number))]
+  };
+}
+
 function normalize(raw = {}, fallbacks = defaultConfig) {
   const out = {};
   for (const field of configFields) {
     const fallback = fallbacks[field] ?? defaultConfig[field];
     let value = raw[field] ?? fallback;
+    if (field.startsWith('messageStats') && raw[field] === null) value = null;
     if (numericFields.has(field)) {
       value = Math.max(0, Math.floor(Number(value) || 0));
       if (field === 'maxSaveLength') value = Math.max(1, value);
@@ -165,7 +218,10 @@ function writeUserOverrides(overrides) {
 
 export function loadDefaultConfig() {
   ensurePaths();
-  if (!fs.existsSync(defaultConfigPath)) fs.writeFileSync(defaultConfigPath, YAML.stringify(defaultConfig), 'utf8');
+  if (!fs.existsSync(defaultConfigPath)) {
+    const publicDefaults = Object.fromEntries(Object.entries(defaultConfig).filter(([key]) => !hiddenTextFields.has(key)));
+    fs.writeFileSync(defaultConfigPath, YAML.stringify(publicDefaults), 'utf8');
+  }
   return normalize(parseYaml(defaultConfigPath, '默认配置'), defaultConfig);
 }
 
@@ -179,7 +235,21 @@ export function loadUserOverrides() {
 
 export function loadUserConfig() {
   const base = loadDefaultConfig();
-  return normalize({ ...base, ...loadUserOverrides() }, base);
+  const effective = normalize({ ...base, ...loadUserOverrides() }, base);
+  try {
+    previousStatsConfig = normalizeStatsConfig(effective);
+    return { ...effective, ...previousStatsConfig };
+  } catch (err) {
+    console.warn('[kh-plugin] 发言统计配置无效：' + err.message);
+    return {
+      ...effective, ...(previousStatsConfig ?? {
+        ...normalizeStatsConfig(defaultConfig),
+        messageStatsEnabled: false,
+        messageStatsOthersDetail: 'off',
+        messageStatsBackfill: 'off'
+      }), messageStatsConfigError: err.message
+    };
+  }
 }
 
 export function loadConfig() { return { ...systemConfig, ...loadUserConfig() }; }
@@ -232,6 +302,7 @@ export function saveConfig(input = {}) {
     };
   }
   const effective = normalize({ ...base, ...previous, ...safeInput }, base);
+  Object.assign(effective, normalizeStatsConfig(effective));
   const overrides = Object.fromEntries(configFields
     .filter(field => !equalValue(effective[field], base[field]))
     .map(field => [field, effective[field]]));

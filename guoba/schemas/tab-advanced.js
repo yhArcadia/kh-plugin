@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-09-01 19:25:44
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-10-04 15:39:37
+ * @LastEditTime: 2026-12-02 22:44:16
  * @FilePath: /kh-plugin/guoba/schemas/tab-advanced.js
  * @Description: 进阶配置页面
  * 
@@ -12,6 +12,46 @@ import labels from './labels.js';
 
 export default [
   { component: 'SOFT_GROUP_BEGIN', label: '进阶配置' },
+  { component: 'Divider', label: '发言统计' },
+  {
+    field: 'messageStatsEnabled', label: '采集群发言指标', component: 'Switch',
+    bottomHelpMessage: '需要 Node 22.13 或更高版本'
+  },
+  {
+    field: 'messageStatsRetainText', label: '保存消息正文', component: 'Switch',
+    bottomHelpMessage: '仅在承诺文件有效时显示；关闭后停止新增正文'
+  },
+  {
+    field: 'messageStatsTextGroups', label: '保存正文的群', component: 'GSelectGroup',
+    componentProps: { multiple: true }, bottomHelpMessage: '留空表示所有已开启采集的群。'
+  },
+  { field: 'messageStatsTextRetentionDays', label: '正文保留天数', component: 'InputNumber', componentProps: { min: 1, precision: 0 } },
+  { field: 'messageStatsTextPerUser', label: '每群每人正文条数', component: 'InputNumber', componentProps: { min: 1, precision: 0 } },
+  {
+    field: 'messageStatsRollup', label: '长期发言趋势', component: 'Switch', bottomHelpMessage: '开启后长期保存每群每人每日指标；关闭后已生成的汇总保留。'
+  }, {
+    field: 'messageStatsHourlyDays', label: '小时汇总保留天数', component: 'InputNumber', componentProps: { min: 1, precision: 0 }
+  }, {
+    field: 'messageStatsAutoBackfillDays', label: '自动补录回溯天数', component: 'InputNumber',
+    componentProps: { min: 0, precision: 0 }, bottomHelpMessage: '初始默认 30 天；0 表示沿用默认回溯天数，默认回溯天数也为 0 时采用指标保留期。'
+  }, {
+    field: 'messageStatsBackfillDays', label: '手动/默认回溯天数', component: 'InputNumber',
+    componentProps: { min: 0, precision: 0 }, bottomHelpMessage: '0 表示采用指标保留期。'
+  }, {
+    field: 'messageStatsBackfill', label: '历史补录模式', component: 'Select',
+    componentProps: { options: [{ label: '仅手动', value: 'manual' }, { label: '自动', value: 'on' }, { label: '关闭', value: 'off' }] }
+  }, {
+    field: 'messageStatsOthersDetail', label: '查看他人发言统计', component: 'Select',
+    componentProps: { options: [{ label: '禁止', value: 'off' }, { label: '群管理和 Bot 主人', value: 'admin' }, { label: '仅 Bot 主人', value: 'master' }] }
+  },
+  {
+    field: 'messageStatsRetentionDays', label: '指标保留天数', component: 'InputNumber',
+    componentProps: { min: 1, precision: 0 }
+  },
+  {
+    field: 'messageStatsExcludeGroups', label: '排除统计的群', component: 'GSelectGroup',
+    bottomHelpMessage: '这些群仍会按原有规则记录身份变化。'
+  },
 
 
   { component: 'Divider', label: '定时更新群员信息' },
@@ -33,7 +73,7 @@ export default [
     bottomHelpMessage: '插件会在上方Cron指定的时间，自动更新这些群的全部群员的信息。一般而言，不需要配置这项，因为默认的实时监听，就会捕获所有的【有效身份】。而启用自动更新则有可能引入【无效身份】。所谓【有效身份】指的是群友以这个身份再群里发过言而得以被群友观察到该身份。而假设群友更换到A头像之后没有发言，随后又换到了B头像，那么记录下A头像对于群友识别他来说是没有意义的，可以理解为【无效头像】。'
   },
 
-  
+
   { component: 'Divider', label: '互通组配置' },
   {
     field: 'linkedGroups',

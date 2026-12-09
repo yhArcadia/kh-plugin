@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-08-12 18:18:58
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-09-22 18:06:57
+ * @LastEditTime: 2026-12-03 00:29:45
  * @FilePath: /kh-plugin/render/history-renderer.js
  * @Description: 历史身份渲染组件
  * 
@@ -13,13 +13,15 @@ import path from 'node:path';
 import template from 'art-template';
 import moment from 'moment';
 import puppeteer from '../components/puppeteer.js';
-import { templateDir, resolveHeadPath } from '../components/paths.js';
+import { templateDir, resolveHeadPath, statsDbPath } from '../components/paths.js';
 import { encodeRedisUid } from '../utils/uid-encoder.js';
 import { escapeHtml } from '../utils/html.js';
 import { getPluginVersion } from '../components/version.js';
 import { bodyScale, bundledFontCss } from '../components/render.js';
 import cfg from '../../../lib/config/config.js';
 import { log } from '../utils/logger.js';
+
+const TIMELINE_WIDTH_PX = 617;
 
 
   /**
@@ -36,6 +38,71 @@ import { log } from '../utils/logger.js';
    * @param {Object} config - 配置对象
    * @param {number} [commonGroupCount=1] - 共同群数量（含当前群）
    */
+let sqliteDriver;
+/**
+ * 读取当前用户在全时间轴上的发言分桶。
+ * 只读 message-stats.sqlite；失败时返回 null，渲染层保持无活动底色。
+ */
+async function loadActivityBins(groupId, userId, fromMs, toMs, bins) {
+    const from = Math.floor(Number(fromMs) / 1000);
+    const to = Math.floor(Number(toMs) / 1000);
+    const duration = to - from;
+    if (!Number.isSafeInteger(from) || !Number.isSafeInteger(to) || duration <= 0 || !bins) return null;
+    try {
+        sqliteDriver ||= await import('node:sqlite');
+        const db = new sqliteDriver.DatabaseSync(statsDbPath, { readOnly: true });
+        try {
+            const rows = db.prepare(`
+                SELECT CAST((occurred_at - ?) * ? / ? AS INTEGER) AS bin, COUNT(*) AS count
+                FROM messages
+                WHERE group_id = ? AND user_id = ? AND occurred_at >= ? AND occurred_at < ?
+                GROUP BY bin
+            `).all(from, bins, duration, Number(groupId), Number(userId), from, to);
+            const counts = new Array(bins).fill(0);
+            for (const row of rows) {
+                const index = Math.max(0, Math.min(bins - 1, Number(row.bin) || 0));
+                counts[index] += Number(row.count) || 0;
+            }
+            return counts;
+        } finally {
+            db.close();
+        }
+    } catch (err) {
+        log.w('读取发言时间分布失败，时间轴按无活动渲染', err);
+        return null;
+    }
+}
+
+/**
+ * 把全时间轴分桶映射到某个滑块的局部渐变。
+ * 只输出颜色变化的 stop，避免每个像素都写一个 stop。
+ */
+function activityGradient(bins, leftPx, widthPx) {
+    if (!Array.isArray(bins) || !bins.length || widthPx <= 0) return '';
+    const max = Math.max(...bins);
+    if (!max) return '';
+    const stops = [];
+    let previous = null;
+    for (let x = 0; x < widthPx; x++) {
+        const index = Math.max(0, Math.min(bins.length - 1, leftPx + x));
+        const count = bins[index];
+        const alpha = count ? Math.min(1, 0.12 + 0.78 * Math.sqrt(count / max)) : 0;
+        const color = 'rgba(59,130,246,' + alpha.toFixed(3) + ')';
+        if (x === 0) {
+            stops.push(color + ' 0%');
+        } else if (color !== previous) {
+            // 必须用同一百分点的两个 stop 形成硬边界；
+            // 否则 transparent -> blue 会从 0% 一路插值，整条滑块都会被染色。
+            const at = (x / widthPx * 100).toFixed(2) + '%';
+            stops.push(previous + ' ' + at);
+            stops.push(color + ' ' + at);
+        }
+        previous = color;
+    }
+    if (!stops.length) return '';
+    stops.push(previous + ' 100%');
+    return 'linear-gradient(to right, ' + stops.join(', ') + ')';
+}
 export async function renderHistory({ e, groupId, gname, member, inquirer, fullHistory, renderLimit = 0, showTimeline = true, redis, config, commonGroupCount = 1, renderScale }) {
 
     let processedHistory = [];
@@ -117,6 +184,9 @@ export async function renderHistory({ e, groupId, gname, member, inquirer, fullH
     const currentTimestamp = now.valueOf();
     const totalDuration = (currentTimestamp - firstRecordTime) || 1;
     const isSingleRecord = history.length === 1;
+    const activityBins = showTimeline
+        ? await loadActivityBins(groupId, targetUid, firstRecordTime, currentTimestamp, TIMELINE_WIDTH_PX)
+        : null;
     const historyStack = []
 
     for (let i = 0; i < history.length; i++) {
@@ -193,7 +263,7 @@ export async function renderHistory({ e, groupId, gname, member, inquirer, fullH
             ? moment(history[i + 1].recordTime).valueOf()
             : currentTimestamp;
 
-        const TOTAL_WIDTH_PX = 617; // 与 css 中 timeline-wrapper 的 width 保持一致
+        const TOTAL_WIDTH_PX = TIMELINE_WIDTH_PX; // 与 css 中 timeline-wrapper 的 width 保持一致
 
         // 计算绝对像素, 四舍五入
         let leftPx = Math.round(((currentRecordTime - firstRecordTime) / totalDuration) * TOTAL_WIDTH_PX);
@@ -207,8 +277,10 @@ export async function renderHistory({ e, groupId, gname, member, inquirer, fullH
 
         // 构建时间轴
         let timelineHtml = `<div class="timeline-spacer"><div class="timeline-wrapper"><div class="timeline-base"></div>`;
-        if (!isSingleRecord && showTimeline) {
-            timelineHtml += `<div class="timeline-slider" style="left: ${leftPx}px; width: ${widthPx}px;"></div>`;
+        if (showTimeline) {
+            const gradient = activityGradient(activityBins, leftPx, widthPx);
+            const activityStyle = gradient ? `;background-image:${gradient}` : '';
+            timelineHtml += `<div class="timeline-slider" style="left: ${leftPx}px; width: ${widthPx}px${activityStyle};"></div>`;
         }
         timelineHtml += `</div></div>`;
 
