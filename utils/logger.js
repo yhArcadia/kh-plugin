@@ -2,15 +2,15 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-08-09 19:36:23
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-10-10 16:35:52
+ * @LastEditTime: 2026-12-11 23:04:23
  * @FilePath: /kh-plugin/utils/logger.js
  * @Description: 覆写logger，添加插件专属前缀。
  * 
  * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
  */
-import { getPluginVersion } from '../components/version.js';
+import { getPluginVersion } from './plugin-version.js';
 
-const subVersion = 0
+const subVersion = 3
 const subMark = subVersion < 1 ? '' : String.fromCharCode(97 + subVersion - 1)
 const PREFIX = `[kh-plugin ${getPluginVersion()}${subMark}]`;
 

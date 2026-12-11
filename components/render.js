@@ -15,14 +15,21 @@ import { pathToFileURL } from 'node:url';
 import template from 'art-template';
 import { templateDir } from './paths.js';
 
-const bundledCjkPath = path.join(path.dirname(templateDir), 'fonts', 'NotoSansCJK-Regular.ttc');
-const bundledLatinRegularPath = path.join(path.dirname(templateDir), 'fonts', 'Roboto-Regular.ttf');
-const bundledLatinMediumPath = path.join(path.dirname(templateDir), 'fonts', 'Roboto-Medium.ttf');
 let bundledFontFace = null;
+
+// 延迟到调用时才解析，避免模块顶层解引用 paths.js 的绑定（循环导入时会命中 TDZ）
+function bundledFontPaths() {
+  const fontDir = path.join(path.dirname(templateDir), 'fonts');
+  return [
+    path.join(fontDir, 'NotoSansCJK-Regular.ttc'),
+    path.join(fontDir, 'Roboto-Regular.ttf'),
+    path.join(fontDir, 'Roboto-Medium.ttf')
+  ];
+}
 
 export function bundledFontCss() {
   if (bundledFontFace) return bundledFontFace;
-  const [cjk, latinRegular, latinMedium] = [bundledCjkPath, bundledLatinRegularPath, bundledLatinMediumPath].map(fontPath => {
+  const [cjk, latinRegular, latinMedium] = bundledFontPaths().map(fontPath => {
     fs.accessSync(fontPath, fs.constants.R_OK);
     return pathToFileURL(fontPath).href;
   });
