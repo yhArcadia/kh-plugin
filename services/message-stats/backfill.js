@@ -43,7 +43,59 @@ export function noteHistoryFloor(recorder, gid, candidateAt) {
   return { confirmed: true, hits: count };
 }
 
+// 历史接口优化的能力探测：`disable_get_url` / `parse_mult_msg` 是 NapCat 私有参数，
+// 只对「TRSS OneBotv11 + NapCat」启用；其他协议实现一律走适配器标准接口。
+// 注意这是性能优化，不是功能依赖：探测失败或调用异常都会自动回退到 group.getChatHistory。
+const optimizeCache = new WeakMap(); // bot -> Promise<boolean>
+
+function supportsHistoryOptimize(group) {
+  const bot = group?.bot;
+  let cached = optimizeCache.get(bot);
+  if (!cached) {
+    cached = (async () => {
+      try {
+        const adapter = bot?.adapter;
+        if (typeof bot?.sendApi !== 'function' || typeof adapter?.parseMsg !== 'function') return false;
+        if (adapter.id !== 'QQ' || adapter.name !== 'OneBotv11') return false;
+        const info = await bot.sendApi('get_version_info');
+        return /napcat/i.test(String(info?.app_name ?? info?.app_full_name ?? ''));
+      } catch { return false; }
+    })();
+    optimizeCache.set(bot, cached);
+  }
+  return cached;
+}
+
+// NapCat 下不解析媒体 URL、不展开合并转发：我们只统计条数与类型，避免客户端内存/CPU 被大页拖爆。
+async function optimizedHistoryPage(group, seq, count) {
+  const bot = group.bot;
+  const data = await bot.sendApi('get_group_msg_history', {
+    group_id: Number(group.group_id),
+    message_seq: seq || undefined,
+    count,
+    reverseOrder: true,
+    disable_get_url: true,
+    parse_mult_msg: false
+  });
+  const messages = Array.isArray(data?.messages) ? data.messages : null;
+  if (!messages) throw new Error('历史接口未返回消息列表');
+  for (const item of messages) if (item?.message) item.message = bot.adapter.parseMsg(item.message);
+  return messages;
+}
+
 function historyPage(group, seq, timeoutMs = 45000, count = 3500) {
+  const request = async () => {
+    if (group?.bot && await supportsHistoryOptimize(group)) {
+      try {
+        return await optimizedHistoryPage(group, seq, count);
+      } catch (err) {
+        if (err?.code === 'HISTORY_TIMEOUT') throw err;
+        // 该号/该协议不认这些私有参数：永久回退标准接口，避免每页重复失败。
+        optimizeCache.set(group.bot, Promise.resolve(false));
+      }
+    }
+    return group.getChatHistory(seq || undefined, count, true);
+  };
   return new Promise((resolve, reject) => {
     let settled = false;
     const timer = setTimeout(() => {
@@ -59,10 +111,7 @@ function historyPage(group, seq, timeoutMs = 45000, count = 3500) {
       clearTimeout(timer);
       fn(value);
     };
-    try {
-      Promise.resolve(group.getChatHistory(seq || undefined, count, true))
-        .then(value => done(resolve, value), err => done(reject, err));
-    } catch (err) { done(reject, err); }
+    Promise.resolve().then(request).then(value => done(resolve, value), err => done(reject, err));
   });
 }
 
