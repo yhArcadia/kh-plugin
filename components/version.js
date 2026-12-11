@@ -15,13 +15,7 @@ import cfg from '../../../lib/config/config.js';
 import { screenshot, bodyScale } from './render.js';
 import { config } from './runtime.js';
 
-let _cachedPluginVersion = null;
-export function getPluginVersion() {
-    if (_cachedPluginVersion === null) {
-        _cachedPluginVersion = JSON.parse(fs.readFileSync(path.join(pluginRoot, 'package.json'), 'utf8')).version;
-    }
-    return _cachedPluginVersion;
-}
+export { getPluginVersion } from '../utils/plugin-version.js';
 
 const MAX_RELEASES = 4; // 最多解析几个版本
 const MAX_HIGHLIGHTS = 50; //每个版本最多几条
