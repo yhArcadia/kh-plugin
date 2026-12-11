@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-11-30 20:13:11
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-11-30 20:44:46
+ * @LastEditTime: 2026-12-11 23:34:59
  * @FilePath: /kh-plugin/apps/message-stats.js
  * @Description: 
  * 
@@ -18,6 +18,8 @@ import { headsDir, pluginRoot, statsDbPath } from '../components/paths.js';
 import { isDivingGroup, isGroupAllowed } from '../utils/group-policy.js';
 import { log } from '../utils/logger.js';
 import { parseQuery } from '../services/message-stats/query.js';
+import { buildRelationBoard, buildRelationGraph, formatRelationBoard, parseRelationArgs } from '../services/message-stats/relations.js';
+import { getGroupName } from '../utils/group-name.js';
 import { backfillCoverage } from '../services/message-stats/backfill.js';
 import { isFulltextEnabled } from '../services/message-stats/fulltext.js';
 import { currentRecorder, readStats } from '../services/message-stats/listener.js';
@@ -51,7 +53,8 @@ export class MessageStats extends plugin {
   constructor() {
     super({
       name: 'kh插件-发言统计', dsc: '查询群成员发言概览', event: 'message', priority: 5000,
-      rule: [{ reg: '^#?(?:发言统计|kh发言|发言热力图|群发言榜|发言趋势)', fnc: 'overview' }, { reg: '^#kh补录(?:\\s*\\d+天)?$', fnc: 'backfill' },
+      rule: [{ reg: '^#?(?:发言统计|kh发言|发言热力图|群发言榜|发言趋势)', fnc: 'overview' }, { reg: '^#(kh|群友)关系(?:图)?(?:\\s|$)', fnc: 'relations' },
+        { reg: '^#kh补录(?:\\s*\\d+天)?$', fnc: 'backfill' },
         { reg: '^#kh(?:备份$|清理过期统计$|清空正文(?:\\s*确认)?$|导出发言(?:\\s|$))', fnc: 'maintain' }]
     });
   }
@@ -141,6 +144,49 @@ export class MessageStats extends plugin {
     } catch (err) {
       log.w('群发言补录未完成', err);
       await e.reply('补录未完成：' + err.message);
+    }
+    return true;
+  }
+
+  async relations(e) {
+    if (isDivingGroup(e, config) || config.userBlacklist.includes(Number(e.user_id))) return false;
+    const recorder = currentRecorder();
+    if (!recorder || recorder.phase !== '就绪' || !recorder.store) {
+      await e.reply('发言统计库未就绪，请稍后再试');
+      return true;
+    }
+    let request;
+    try { request = parseRelationArgs(e.msg); }
+    catch (err) { await e.reply(err.message); return true; }
+    const gid = Number(e.group_id);
+    if (!Number.isSafeInteger(gid) || gid <= 0) { await e.reply('请在群内使用关系查询'); return true; }
+    if (!isGroupAllowed(gid, config)) { await e.reply('该群不在插件允许范围'); return true; }
+    const me = request.mine ? Number(e.user_id) : null;
+    const title = request.mine
+      ? '我的互动关系 · ' + (e.sender?.card || e.sender?.nickname || e.user_id)
+      : '群友互动关系 · ' + getGroupName(gid) + '(' + gid + ')';
+    try {
+      const board = buildRelationBoard(recorder.store, gid, request.start, request.end, { me });
+      const text = formatRelationBoard(board, request, title);
+      if (!request.graph) { await e.reply(text); return true; }
+      const graph = buildRelationGraph(recorder.store, gid, request.start, request.end);
+      if (graph.nodes.length < 2) { await e.reply(text + '\n\n互动成员太少，暂不生成关系图'); return true; }
+      let image = null;
+      try {
+        image = await screenshot('stats-relation', randomUUID(), {
+          scale: bodyScale(config.renderScale),
+          target: title,
+          rangeText: request.range,
+          stats: '共 ' + graph.total + ' 次互动（@ ' + (graph.kinds.at || 0) + ' · 回复 ' + (graph.kinds.reply || 0) + '）· ' +
+            graph.people + ' 人参与 · 图中仅显示互动最多的 ' + graph.nodes.length + ' 人',
+          width: graph.width, height: graph.height,
+          nodes: graph.nodes, lines: graph.lines, topLinks: graph.topLinks
+        });
+      } catch (err) { log.w('群友关系图渲染失败，降级文字', err); }
+      await e.reply(image || text);
+    } catch (err) {
+      log.w('群友关系统计读取失败', err);
+      await e.reply('关系统计读取失败，请稍后再试');
     }
     return true;
   }

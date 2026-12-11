@@ -188,6 +188,13 @@ export function openStore(DatabaseSync, filename) {
       AND message_seq IS NOT NULL`);
     const sampleGapMsg = db.prepare(`SELECT message_seq FROM messages WHERE group_id=? AND occurred_at>=? AND occurred_at<?
       AND message_seq IS NOT NULL ORDER BY occurred_at ASC LIMIT 1 OFFSET ?`);
+    const mentionEdgeRows = db.prepare(`SELECT user_id, target_id, kind, SUM(n) AS n FROM message_mentions
+      WHERE group_id=? AND occurred_at>=? AND occurred_at<? AND target_id>0 AND kind IN ('at','reply')
+      GROUP BY user_id, target_id, kind`);
+    const memberNameRows = db.prepare(`SELECT m.user_id,
+      COALESCE(NULLIF(m.latest_card,''), NULLIF(m.latest_nickname,''),
+        (SELECT u.latest_nickname FROM users u WHERE u.user_id=m.user_id), CAST(m.user_id AS TEXT)) AS name
+      FROM group_members m WHERE m.group_id=?`);
     function addCoverage(gid, kind, from, to, source = 'backfill') {
       if (!(from < to)) return;
       transaction(db, () => {
@@ -305,6 +312,12 @@ export function openStore(DatabaseSync, filename) {
         });
       },
       coverage(gid, kind) { return coverageRows.all(gid, kind); },
+      mentionEdges(gid, from, to) { return mentionEdgeRows.all(gid, from, to).map(row => ({ ...row })); },
+      memberNames(gid) {
+        const names = new Map();
+        for (const row of memberNameRows.all(gid)) names.set(Number(row.user_id), row.name);
+        return names;
+      },
       pruneCoverage(now, config) {
         const metrics = now - config.messageStatsRetentionDays * 86400;
         const text = now - (config.messageStatsTextRetentionDays || 0) * 86400;

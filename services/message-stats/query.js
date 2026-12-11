@@ -16,7 +16,7 @@ const aliases = new Map(Object.entries({
   JSON: 'json', XML: 'xml', 其他: 'other'
 }));
 
-function dateRange(label, now) {
+export function dateRange(label, now) {
   const today = Math.floor((now + 8 * 3600) / day) * day - 8 * 3600;
   if (label === '本月' || label === '上月') {
     const date = new Date((today + 8 * 3600) * 1000);
