@@ -18,7 +18,7 @@ import { headsDir, pluginRoot, statsDbPath } from '../components/paths.js';
 import { isDivingGroup, isGroupAllowed } from '../utils/group-policy.js';
 import { log } from '../utils/logger.js';
 import { parseQuery } from '../services/message-stats/query.js';
-import { buildRelationBoard, buildRelationGraph, formatRelationBoard, parseRelationArgs } from '../services/message-stats/relations.js';
+import { buildRelationBoard, buildRelationGraph, formatRelationBoard, parseRelationArgs, withMutualAvatars } from '../services/message-stats/relations.js';
 import { getGroupName } from '../utils/group-name.js';
 import { attachMemberAvatars } from '../utils/member-avatar.js';
 import { backfillCoverage } from '../services/message-stats/backfill.js';
@@ -186,6 +186,18 @@ export class MessageStats extends plugin {
         log.w('群友关系网头像加载失败，改用首字头像', err);
         return graph.nodes;
       });
+      const avatarInfo = new Map(nodes.map(node => [Number(node.id),
+        { avatar: node.avatar || '', accentColor: node.accentColor || '' }]));
+      const extraIds = new Set();
+      for (const item of graph.mutual) { extraIds.add(Number(item.a)); extraIds.add(Number(item.b)); }
+      for (const node of graph.nodes) extraIds.delete(Number(node.id));
+      if (extraIds.size) {
+        const extras = await attachMemberAvatars([...extraIds].map(id => ({ id, name: String(id) })))
+          .catch(() => []);
+        for (const node of extras) avatarInfo.set(Number(node.id),
+          { avatar: node.avatar || '', accentColor: node.accentColor || '' });
+      }
+      const mutual = withMutualAvatars(graph.mutual, avatarInfo);
       let image = null;
       let timer;
       try {
@@ -197,9 +209,10 @@ export class MessageStats extends plugin {
             total: graph.total,
             kinds: graph.kinds,
             people: graph.people,
+            imgType: 'png',
             nodes,
             lines: graph.lines,
-            mutual: graph.mutual
+            mutual
           }),
           new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('关系网渲染超时')), 15000); })
         ]);

@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-12-11 23:26:20
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-12 20:33:44
+ * @LastEditTime: 2026-12-12 20:47:35
  * @FilePath: /kh-plugin/services/message-stats/relations.js
  * @Description: 
  * 
@@ -181,6 +181,20 @@ export function buildRelationGraph(store, gid, start, end, { limit = 30 } = {}) 
     kinds: board.kinds,
     nodes,
     lines,
-    mutual: board.mutual
+    mutual: board.mutual.slice(0, 8)
   };
+}
+
+// CP 榜里的成员可能不在图的前 N 人内；用额外解析出的头像/主题色补齐 mutual，避免回退成纯色圆。
+export function withMutualAvatars(mutual, avatars) {
+  const lookup = avatars instanceof Map ? avatars : new Map(Object.entries(avatars || {}));
+  const info = id => lookup.get(Number(id)) || lookup.get(String(id)) || null;
+  return (Array.isArray(mutual) ? mutual : []).map(item => {
+    const a = info(item.a), b = info(item.b);
+    return {
+      ...item,
+      aAvatar: a?.avatar || '', aColor: a?.accentColor || '',
+      bAvatar: b?.avatar || '', bColor: b?.accentColor || ''
+    };
+  });
 }
