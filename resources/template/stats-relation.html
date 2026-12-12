@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-12-11 23:26:20
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-12 20:47:13
+ * @LastEditTime: 2026-12-12 21:53:55
  * @FilePath: /kh-plugin/resources/template/stats-relation.html
  * @Description: 
  * 
@@ -359,7 +359,14 @@
     return;
   }
 
-  const W = 890, H = 610, cx = W / 2, cy = H / 2, N = rawNodes.length, R = N > 28 ? 226 : N >= 24 ? 232 : 215;
+  const W = 890, N = rawNodes.length;
+  const geometry = N <= 12 ? { H: 600, R: 205 }
+    : N <= 28 ? { H: 620, R: 220 }
+    : N <= 38 ? { H: 680, R: 250 }
+    : { H: 760, R: 282 };
+  const H = geometry.H, R = geometry.R, cx = W / 2, cy = H / 2;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.style.height = H + "px";
   const orderedNodes = [], step = Math.max(2, Math.floor(N / 5)), usedIdx = new Set();
   let cur = 0;
   for (let i = 0; i < N; i++) {
@@ -380,18 +387,21 @@
   const weights = orderedNodes.map(n => 1 + Math.min(0.45, (nodeLoad.get(String(n.id)) || 0) / 110));
   const totalWeight = weights.reduce((a, b) => a + b, 0);
   const maxTotal = Math.max(...rawNodes.map(n => n.total || 1), 1);
-  const minR = N > 28 ? 12 : 16, maxR = N > 28 ? 20 : 25;
+  const maxLoad = Math.max(...nodeLoad.values(), 1);
+  const [minR, maxR] = N <= 10 ? [26, 40] : N <= 24 ? [18, 28] : N <= 35 ? [14, 22] : [11, 17];
+  const rSafe = R - maxR - 8;
 
   const nodeMap = new Map();
   let accAngle = -Math.PI / 2;
   orderedNodes.forEach((n, idx) => {
     const id = String(n.id), span = (weights[idx] / totalWeight) * Math.PI * 2;
     const angle = accAngle + span / 2; accAngle += span;
-    const r = minR + (maxR - minR) * Math.sqrt((n.total || 1) / maxTotal);
     const load = nodeLoad.get(id) || 0;
+    const score = 0.65 * Math.sqrt((n.total || 1) / maxTotal) + 0.35 * Math.sqrt(load / maxLoad);
+    const r = minR + (maxR - minR) * Math.min(1, score);
     const rSlot = r + 3 + Math.min(10, load * 0.08);
     const slotArc = Math.min(Math.PI * 0.96, Math.PI * 0.65 + Math.min(0.30, load / 240) * Math.PI);
-    nodeMap.set(id, { ...n, id, x: cx + R * Math.cos(angle), y: cy + R * Math.sin(angle), r, rSlot, slotArc, angle, color: colorMap.get(id).hex });
+    nodeMap.set(id, { ...n, id, ringIdx: idx, x: cx + R * Math.cos(angle), y: cy + R * Math.sin(angle), r, rSlot, slotArc, angle, color: colorMap.get(id).hex });
   });
 
   const incident = new Map();
@@ -411,14 +421,22 @@
       const a2 = (nodeMap.get(e2.other).angle - u.angle + Math.PI * 2) % (Math.PI * 2);
       return a1 - a2;
     });
-    const gap = 1.5, rawSpan = list.reduce((s, e) => s + e.w, 0) + gap * (list.length - 1);
-    const scale = rawSpan > (u.rSlot * u.slotArc) ? ((u.rSlot * u.slotArc) / rawSpan) : 1;
-    let curAng = (u.angle + Math.PI) - ((rawSpan * scale) / u.rSlot) / 2;
+    const gap = 1.8, rPort = u.r + 4;
+    const totalW = list.reduce((s, e) => s + e.w, 0);
+    const totalGap = gap * Math.max(0, list.length - 1);
+    const availW = Math.max(4, rPort * u.slotArc - totalGap);
+    const scale = totalW > availW ? (availW / totalW) : 1;
+    const usedArc = (totalW * scale + totalGap) / rPort;
+    let curAng = (u.angle + Math.PI) - usedArc / 2;
     list.forEach(e => {
-      const endW = e.w * scale, angSpan = endW / u.rSlot, midAng = curAng + angSpan / 2;
-      curAng += angSpan + (gap * scale) / u.rSlot;
-      const portRadius = Math.max(2, u.r - 2);
-      portCoords.set(`${e.pairIdx}-${e.isA}`, { x: u.x + Math.cos(midAng) * portRadius, y: u.y + Math.sin(midAng) * portRadius, endW, bodyW: e.w, scale });
+      const endW = e.w * scale, angSpan = endW / rPort, midAng = curAng + angSpan / 2;
+      curAng += angSpan + gap / rPort;
+      portCoords.set(`${e.pairIdx}-${e.isA}`, {
+        x: u.x + Math.cos(midAng) * u.r,
+        y: u.y + Math.sin(midAng) * u.r,
+        dirX: Math.cos(midAng), dirY: Math.sin(midAng),
+        endW, bodyW: e.w, scale
+      });
     });
   });
 
@@ -427,23 +445,80 @@
 
   const edgeLayer = el("g"); svg.appendChild(edgeLayer);
   const maxAvgW = Math.max(...pairs.map(p => (p.wA + p.wB) / 2), 1);
+  const sortedWeights = pairs.map(p => (p.wA + p.wB) / 2).sort((a, b) => a - b);
+  const weightAt = fraction => sortedWeights[Math.min(sortedWeights.length - 1, Math.max(0, Math.floor(fraction * (sortedWeights.length - 1))))] || 0;
+  const weakCut = weightAt(0.5), strongCut = weightAt(0.8);
+  const edgeOpacity = avgW => {
+    if (N >= 25) {
+      if (avgW <= weakCut) return (0.12 + 0.10 * (weakCut ? avgW / weakCut : 1)).toFixed(2);
+      if (avgW >= strongCut) return (0.55 + 0.17 * (maxAvgW > strongCut ? (avgW - strongCut) / (maxAvgW - strongCut) : 1)).toFixed(2);
+      return (0.32 + 0.16 * (strongCut > weakCut ? (avgW - weakCut) / (strongCut - weakCut) : 1)).toFixed(2);
+    }
+    return (0.28 + 0.36 * Math.sqrt(Math.min(1, avgW / maxAvgW))).toFixed(2);
+  };
   pairs.map((p, idx) => ({ ...p, idx, avgW: (p.wA + p.wB) / 2 })).sort((a, b) => b.avgW - a.avgW).forEach((p) => {
     const pA = portCoords.get(`${p.idx}-true`), pB = portCoords.get(`${p.idx}-false`);
     const u = nodeMap.get(p.a), v = nodeMap.get(p.b);
     if (!pA || !pB || !u || !v) return;
 
-    const mx = (pA.x + pB.x) / 2, my = (pA.y + pB.y) / 2;
-    const cpx = mx + (cx - mx) * 0.62, cpy = my + (cy - my) * 0.62;
+    const hopDiff = Math.abs(u.ringIdx - v.ringIdx);
+    const hopDist = Math.min(hopDiff, N - hopDiff);
+    const delta = Math.min(Math.abs(u.angle - v.angle), 2 * Math.PI - Math.abs(u.angle - v.angle));
+
+    // 角平分线方向 + 目标中点半径：紧邻只微弯，隔人时绕内安全圆，避免直冲圆心
+    const rChord = R * Math.cos(delta / 2);
+    let bx = Math.cos(u.angle) + Math.cos(v.angle);
+    let by = Math.sin(u.angle) + Math.sin(v.angle);
+    const bLen = Math.hypot(bx, by);
+    let cpx = cx, cpy = cy;
+    if (bLen > 1e-4) {
+      bx /= bLen;
+      by /= bLen;
+      let rMid;
+      if (hopDist === 1) {
+        rMid = rChord - 12;
+      } else {
+        const naturalMid = rChord * 0.84;
+        const safeMid = rSafe - 12 - Math.min(18, (hopDist - 2) * 3);
+        rMid = Math.min(naturalMid, safeMid);
+      }
+      const rCtrl = Math.max(0, 2 * rMid - rChord);
+      cpx = cx + bx * rCtrl;
+      cpy = cy + by * rCtrl;
+    }
+
+    // 轻量碰撞避让：隔人头像的边若擦到其他头像禁区，就把控制点再向圆心拉一点
+    if (hopDist >= 2) {
+      const maxHalfW = Math.max(pA.bodyW, pB.bodyW) / 2;
+      const otherNodes = Array.from(nodeMap.values()).filter(w => w.id !== u.id && w.id !== v.id);
+      for (let iter = 0; iter < 6; iter++) {
+        let hit = false;
+        for (let k = 1; k <= 7; k++) {
+          const t = k / 8, mt = 1 - t;
+          const px = mt * mt * pA.x + 2 * mt * t * cpx + t * t * pB.x;
+          const py = mt * mt * pA.y + 2 * mt * t * cpy + t * t * pB.y;
+          for (const w of otherNodes) {
+            if (Math.hypot(px - w.x, py - w.y) < w.r + maxHalfW + 10) { hit = true; break; }
+          }
+          if (hit) break;
+        }
+        if (!hit) break;
+        cpx = cpx + (cx - cpx) * 0.22;
+        cpy = cpy + (cy - cpy) * 0.22;
+      }
+    }
+
     const STEPS = 24, leftPts = [], rightPts = [];
     for (let i = 0; i <= STEPS; i++) {
       const t = i / STEPS, mt = 1 - t;
       const x = mt * mt * pA.x + 2 * mt * t * cpx + t * t * pB.x;
       const y = mt * mt * pA.y + 2 * mt * t * cpy + t * t * pB.y;
-      const tx = 2 * mt * (cpx - pA.x) + 2 * t * (pB.x - cpx), ty = 2 * mt * (cpy - pA.y) + 2 * t * (pB.y - cpy);
+      const tx = 2 * mt * (cpx - pA.x) + 2 * t * (pB.x - cpx);
+      const ty = 2 * mt * (cpy - pA.y) + 2 * t * (pB.y - cpy);
       const len = Math.hypot(tx, ty) || 1, nx = -ty / len, ny = tx / len;
       let w = pA.bodyW * mt + pB.bodyW * t;
-      if (t < 0.12 && pA.scale < 1) { const k = t / 0.12; w = pA.endW * (1 - k) + w * k; }
-      else if (t > 0.88 && pB.scale < 1) { const k = (1 - t) / 0.12; w = pB.endW * (1 - k) + w * k; }
+      if (t < 0.14 && pA.scale < 1) { const k = t / 0.14; w = pA.endW * (1 - k) + w * k; }
+      else if (t > 0.86 && pB.scale < 1) { const k = (1 - t) / 0.14; w = pB.endW * (1 - k) + w * k; }
       const hw = w / 2;
       leftPts.push(`${(x + nx * hw).toFixed(1)},${(y + ny * hw).toFixed(1)}`);
       rightPts.push(`${(x - nx * hw).toFixed(1)},${(y - ny * hw).toFixed(1)}`);
@@ -460,8 +535,7 @@
     grad.appendChild(el("stop", { offset: "100%", "stop-color": v.color }));
     defs.appendChild(grad);
 
-    const weightRatio = Math.min(1, p.avgW / maxAvgW);
-    const opacity = (0.22 + 0.48 * Math.sqrt(weightRatio)).toFixed(2);
+    const opacity = edgeOpacity(p.avgW);
     edgeLayer.appendChild(el("path", {
       d: `M ${leftPts[0]} L ${leftPts.slice(1).join(" L ")} L ${rightPts.reverse().join(" L ")} Z`,
       fill: `url(#${gradId})`, "fill-opacity": opacity,
