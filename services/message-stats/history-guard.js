@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-12-01 21:56:25
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-02 19:46:34
+ * @LastEditTime: 2026-12-12 18:12:01
  * @FilePath: /kh-plugin/services/message-stats/history-guard.js
  * @Description: 历史补录保护
  * 
@@ -111,7 +111,7 @@ export function initHistoryGuard(store) {
 }
 
 export function historyDelay() {
-  return 8000 + Math.floor(Math.random() * 4001);
+  return 30000 + Math.floor(Math.random() * 4001);
 }
 
 export function isRiskError(err) {
