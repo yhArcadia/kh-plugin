@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-12-11 23:26:20
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-12 21:53:55
+ * @LastEditTime: 2026-12-12 23:39:03
  * @FilePath: /kh-plugin/resources/template/stats-relation.html
  * @Description: 
  * 
@@ -90,6 +90,28 @@
   .bf-mid { display: flex; align-items: center; justify-content: center; gap: 5px; font-size: 11.5px; font-weight: 600; color: #334155; overflow: hidden; }
   .bf-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
   .bf-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bf-types { display: flex; flex-direction: column; gap: 10px; padding: 2px 4px; }
+  .bf-type { display: grid; grid-template-columns: 76px 1fr 132px; align-items: center; gap: 8px; }
+  .bf-type-label { font-size: 12px; font-weight: 700; color: #334155; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .bf-type-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .bf-type-track { height: 12px; border-radius: 6px; background: #edf2f7; overflow: hidden; }
+  .bf-type-fill { height: 100%; border-radius: 6px; }
+  .bf-type-val { font-size: 11.5px; color: #64748b; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .pie-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .pie-block { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .pie-title { font-size: 11.5px; font-weight: 700; color: #475569; }
+  .pie { width: 148px; height: 148px; border-radius: 50%; position: relative; box-shadow: inset 0 0 0 1px rgba(15, 23, 42, .04); }
+  .pie-hole { position: absolute; inset: 27px; border-radius: 50%; background: #f8fafc; display: flex; align-items: center; justify-content: center; font-size: 12.5px; font-weight: 800; color: #0f172a; font-variant-numeric: tabular-nums; }
+  .pie-legend { width: 100%; display: flex; flex-direction: column; gap: 3px; }
+  .pie-legend-row { display: flex; align-items: center; gap: 5px; font-size: 10.5px; color: #475569; }
+  .pie-legend-row i { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+  .pie-legend-row span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pie-legend-row em { font-style: normal; color: #94a3b8; font-variant-numeric: tabular-nums; }
+  .bf-mybar { margin-top: 14px; padding: 0 4px; }
+  .bf-mybar-label { display: flex; justify-content: space-between; font-size: 11px; font-weight: 700; color: #64748b; margin-bottom: 5px; }
+  .bf-mybar-track { display: flex; height: 12px; border-radius: 6px; overflow: hidden; background: #edf2f7; }
+  .bf-mybar-out { background: #4f7df3; height: 100%; }
+  .bf-mybar-in { background: #ef6c57; height: 100%; }
   .empty-tip { font-size: 12px; color: #94a3b8; text-align: center; padding: 18px 0; }
   .footer { margin-top: 14px; display: flex; justify-content: space-between; font-size: 11.5px; color: #94a3b8; padding: 0 6px; }
 </style>
@@ -107,10 +129,10 @@
         <div class="subtitle">{{stats}}</div>
       </div>
       <div class="kpi-row">
-        <div class="kpi-pill"><span class="kpi-label">总互动</span><span class="kpi-val">{{total}}</span></div>
+        <div class="kpi-pill"><span class="kpi-label" id="kpi-label-total">总互动</span><span class="kpi-val">{{total}}</span></div>
         <div class="kpi-pill"><span class="kpi-label">@ 提及</span><span class="kpi-val c-blue">{{kinds ? kinds.at : 0}}</span></div>
         <div class="kpi-pill"><span class="kpi-label">回复</span><span class="kpi-val c-coral">{{kinds ? kinds.reply : 0}}</span></div>
-        <div class="kpi-pill"><span class="kpi-label">参与人数</span><span class="kpi-val">{{people}}</span></div>
+        <div class="kpi-pill"><span class="kpi-label" id="kpi-label-people">参与人数</span><span class="kpi-val">{{people}}</span></div>
       </div>
     </div>
 
@@ -142,19 +164,19 @@
     <div class="bottom-grid">
       <div class="sub-card">
         <div class="sec-head">
-          <div class="sec-title">最强互关 CP</div>
+          <div class="sec-title" id="cp-title">最强互关 CP</div>
           <span class="sec-hint">左右柱长代表双方主动 @ 次数</span>
         </div>
         <div class="cp-list" id="board-mutual"></div>
       </div>
       <div class="sub-card">
         <div class="sec-head">
-          <div class="sec-title">互动画像：主动 @ vs 被 @</div>
-          <span class="sec-hint">Top 8 活跃成员</span>
+          <div class="sec-title" id="bf-title">互动画像：主动 @ vs 被 @</div>
+          <span class="sec-hint" id="bf-hint">Top 8 活跃成员</span>
         </div>
         <div class="bf-legend">
-          <span style="color:#4f7df3;">◀ 主动 @ (out)</span>
-          <span style="color:#ef6c57;">被 @ (in) ▶</span>
+          <span style="color:#4f7df3;" id="bf-legend-left">◀ 主动 @ (out)</span>
+          <span style="color:#ef6c57;" id="bf-legend-right">被 @ (in) ▶</span>
         </div>
         <div class="bf-list" id="board-butterfly"></div>
       </div>
@@ -170,7 +192,7 @@
   <div id="data-bridge" style="display:none;">
     <div id="db-nodes">
       {{each nodes n}}
-      <i data-id="{{n.id}}" data-name="{{n.name}}" data-index="{{n.index}}" data-in="{{n.in}}" data-out="{{n.out}}" data-total="{{n.total}}" data-avatar="{{n.avatar || ''}}" data-color="{{n.accentColor || n.color || ''}}"></i>
+      <i data-id="{{n.id}}" data-name="{{n.name}}" data-index="{{n.index}}" data-in="{{n.in}}" data-out="{{n.out}}" data-total="{{n.total}}" data-focus="{{n.focus ? 1 : ''}}" data-avatar="{{n.avatar || ''}}" data-color="{{n.accentColor || n.color || ''}}"></i>
       {{/each}}
     </div>
     <div id="db-lines">
@@ -191,7 +213,7 @@
     nodes: Array.from(document.querySelectorAll("#db-nodes i")).map(el => ({
       id: el.dataset.id, name: el.dataset.name, index: Number(el.dataset.index) || 0,
       in: Number(el.dataset.in) || 0, out: Number(el.dataset.out) || 0, total: Number(el.dataset.total) || 0,
-      avatar: el.dataset.avatar || "", accentColor: el.dataset.color || ""
+      avatar: el.dataset.avatar || "", accentColor: el.dataset.color || "", focus: el.dataset.focus === "1"
     })),
     lines: Array.from(document.querySelectorAll("#db-lines i")).map(el => ({
       from: el.dataset.from, to: el.dataset.to, n: Number(el.dataset.n) || 0
@@ -296,8 +318,36 @@
 
   const nodeInfoMap = new Map(rawNodes.map(n => [String(n.id), { ...n, color: colorMap.get(String(n.id)).hex }]));
 
+  const focusNode = rawNodes.find(n => n.focus);
+  const edgeCount = (fromId, toId) => {
+    const line = DATA.lines.find(item => String(item.from) === String(fromId) && String(item.to) === String(toId));
+    return line ? line.n : 0;
+  };
+  if (focusNode) {
+    const cpTitle = document.getElementById("cp-title");
+    if (cpTitle) cpTitle.textContent = "我和 TA 们最互关";
+    const kpiTotal = document.getElementById("kpi-label-total");
+    if (kpiTotal) kpiTotal.textContent = "我的互动";
+    const kpiPeople = document.getElementById("kpi-label-people");
+    if (kpiPeople) kpiPeople.textContent = "图内成员";
+    const bfHint = document.getElementById("bf-hint");
+    if (bfHint) bfHint.textContent = "按互动对象（含回复）";
+    const bfTitle = document.getElementById("bf-title");
+    if (bfTitle) bfTitle.textContent = "我的 @ 分布";
+    const bfLegend = document.querySelector(".bf-legend");
+    if (bfLegend) bfLegend.style.display = "none";
+  }
+
   const cpBox = document.getElementById("board-mutual");
-  const mutualList = DATA.mutual.slice(0, 5);
+  const focusIdStr = focusNode ? String(focusNode.id) : null;
+  const mutualList = (focusNode
+    ? DATA.mutual.filter(m => String(m.a) === focusIdStr || String(m.b) === focusIdStr)
+      .map(m => String(m.a) === focusIdStr ? m : {
+        a: m.b, b: m.a, aName: m.bName, bName: m.aName,
+        aAvatar: m.bAvatar, bAvatar: m.aAvatar, aColor: m.bColor, bColor: m.aColor,
+        nA: m.nB, nB: m.nA, n: m.n
+      })
+    : DATA.mutual).slice(0, 8);
   if (!mutualList.length) {
     cpBox.innerHTML = `<div class="empty-tip">暂无互关记录</div>`;
   } else {
@@ -330,20 +380,56 @@
   }
 
   const bfBox = document.getElementById("board-butterfly");
-  const top8 = rawNodes.slice(0, 8);
-  if (!top8.length) {
-    bfBox.innerHTML = `<div class="empty-tip">暂无互动数据</div>`;
+  if (focusNode) {
+    const buildPie = (items, total, emptyLabel) => {
+      if (!total) return `<div class="empty-tip">${emptyLabel}</div>`;
+      const sorted = items.filter(item => item.n > 0).sort((a, b) => b.n - a.n || String(a.id).localeCompare(String(b.id)));
+      const top = sorted.slice(0, 6);
+      const restN = sorted.slice(6).reduce((sum, item) => sum + item.n, 0);
+      const slices = [...top, ...(restN ? [{ id: "rest", name: "其他", color: "#94a3b8", n: restN }] : [])];
+      const percents = slices.map(item => Math.round((item.n / total) * 100));
+      percents[percents.length - 1] += 100 - percents.reduce((sum, value) => sum + value, 0);
+      let cursor = 0;
+      const stops = slices.map((item, index) => {
+        const from = cursor;
+        cursor += percents[index];
+        return `${item.color} ${from}% ${cursor}%`;
+      }).join(", ");
+      const legend = slices.map((item, index) => `
+        <div class="pie-legend-row">
+          <i style="background:${item.color}"></i>
+          <span>${truncateName(item.name, 7)}</span>
+          <em>${percents[index]}%</em>
+        </div>`).join("");
+      return `<div class="pie" style="background:conic-gradient(${stops});"><div class="pie-hole">${total.toLocaleString()}</div></div>
+        <div class="pie-legend">${legend}</div>`;
+    };
+    const outgoing = rawNodes.filter(n => n !== focusNode).map(n => ({
+      id: n.id, name: n.name, color: colorMap.get(String(n.id)).hex, n: edgeCount(focusNode.id, n.id)
+    }));
+    const incoming = rawNodes.filter(n => n !== focusNode).map(n => ({
+      id: n.id, name: n.name, color: colorMap.get(String(n.id)).hex, n: edgeCount(n.id, focusNode.id)
+    }));
+    bfBox.innerHTML = `<div class="pie-grid">
+      <div class="pie-block"><div class="pie-title">我发出的 @</div>${buildPie(outgoing, outgoing.reduce((sum, item) => sum + item.n, 0), "暂无发出记录")}</div>
+      <div class="pie-block"><div class="pie-title">我收到的 @</div>${buildPie(incoming, incoming.reduce((sum, item) => sum + item.n, 0), "暂无收到记录")}</div>
+    </div>`;
   } else {
-    const maxIO = Math.max(...top8.flatMap(n => [n.in, n.out]), 1);
-    bfBox.innerHTML = top8.map(n => {
-      const col = colorMap.get(String(n.id)).hex;
-      return `
-        <div class="bf-row">
-          <div class="bf-side left"><span class="bf-num">${n.out}</span><div class="bf-bar out" style="width:${Math.max(4, Math.round((n.out / maxIO) * 100))}%;"></div></div>
-          <div class="bf-mid"><span class="bf-dot" style="background:${col};"></span><span class="bf-name">${truncateName(n.name, 8)}</span></div>
-          <div class="bf-side right"><div class="bf-bar in" style="width:${Math.max(4, Math.round((n.in / maxIO) * 100))}%;"></div><span class="bf-num">${n.in}</span></div>
-        </div>`;
-    }).join("");
+    const bfRows = rawNodes.slice(0, 8).map(n => ({ n, out: n.out, in: n.in }));
+    if (!bfRows.length) {
+      bfBox.innerHTML = `<div class="empty-tip">暂无互动数据</div>`;
+    } else {
+      const maxIO = Math.max(...bfRows.flatMap(item => [item.out, item.in]), 1);
+      bfBox.innerHTML = bfRows.map(({ n, out, in: inbound }) => {
+        const col = colorMap.get(String(n.id)).hex;
+        return `
+          <div class="bf-row">
+            <div class="bf-side left"><span class="bf-num">${out}</span><div class="bf-bar out" style="width:${Math.max(4, Math.round((out / maxIO) * 100))}%;"></div></div>
+            <div class="bf-mid"><span class="bf-dot" style="background:${col};"></span><span class="bf-name">${truncateName(n.name, 8)}</span></div>
+            <div class="bf-side right"><div class="bf-bar in" style="width:${Math.max(4, Math.round((inbound / maxIO) * 100))}%;"></div><span class="bf-num">${inbound}</span></div>
+          </div>`;
+      }).join("");
+    }
   }
 
   const svg = document.getElementById("graph-svg");
@@ -360,20 +446,13 @@
   }
 
   const W = 890, N = rawNodes.length;
-  const geometry = N <= 12 ? { H: 600, R: 205 }
-    : N <= 28 ? { H: 620, R: 220 }
-    : N <= 38 ? { H: 680, R: 250 }
-    : { H: 760, R: 282 };
+  const geometry = N <= 12 ? { H: 700, R: 280 }
+    : N <= 28 ? { H: 760, R: 310 }
+    : N <= 38 ? { H: 790, R: 325 }
+    : { H: 810, R: 335 };
   const H = geometry.H, R = geometry.R, cx = W / 2, cy = H / 2;
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
   svg.style.height = H + "px";
-  const orderedNodes = [], step = Math.max(2, Math.floor(N / 5)), usedIdx = new Set();
-  let cur = 0;
-  for (let i = 0; i < N; i++) {
-    while (usedIdx.has(cur)) cur = (cur + 1) % N;
-    usedIdx.add(cur); orderedNodes[cur] = rawNodes[i]; cur = (cur + step) % N;
-  }
-
   const maxDir = Math.max(...pairs.flatMap(p => [p.nA, p.nB]), 1);
   const minW = 1.5, maxW = N > 28 ? 8.5 : 11.5;
   const mapWidth = (val) => val <= 0 ? minW : (minW + (maxW - minW) * Math.sqrt(val / maxDir));
@@ -384,21 +463,45 @@
     nodeLoad.set(p.b, (nodeLoad.get(p.b) || 0) + p.wB + 1.5);
   });
 
-  const weights = orderedNodes.map(n => 1 + Math.min(0.45, (nodeLoad.get(String(n.id)) || 0) / 110));
-  const totalWeight = weights.reduce((a, b) => a + b, 0);
   const maxTotal = Math.max(...rawNodes.map(n => n.total || 1), 1);
   const maxLoad = Math.max(...nodeLoad.values(), 1);
   const [minR, maxR] = N <= 10 ? [26, 40] : N <= 24 ? [18, 28] : N <= 35 ? [14, 22] : [11, 17];
   const rSafe = R - maxR - 8;
 
+  // 个人关系网：目标成员固定在大圆左侧（9 点钟方向），其余成员均匀分布在剩余圆弧
+  let placement;
+  if (focusNode) {
+    const others = rawNodes.filter(n => n !== focusNode);
+    const gap = 0.3, start = Math.PI + gap, span = Math.PI * 2 - gap * 2;
+    const ordered = [focusNode, ...others];
+    placement = ordered.map((n, idx) => ({
+      n, idx,
+      angle: idx === 0 ? Math.PI : start + span * ((idx - 0.5) / Math.max(1, others.length))
+    }));
+  } else {
+    const step = Math.max(2, Math.floor(N / 5)), usedIdx = new Set(), orderedNodes = [];
+    let cur = 0;
+    for (let i = 0; i < N; i++) {
+      while (usedIdx.has(cur)) cur = (cur + 1) % N;
+      usedIdx.add(cur); orderedNodes[cur] = rawNodes[i]; cur = (cur + step) % N;
+    }
+    const weights = orderedNodes.map(n => 1 + Math.min(0.45, (nodeLoad.get(String(n.id)) || 0) / 110));
+    const totalWeight = weights.reduce((a, b) => a + b, 0);
+    let accAngle = -Math.PI / 2;
+    placement = orderedNodes.map((n, idx) => {
+      const span = (weights[idx] / totalWeight) * Math.PI * 2;
+      const angle = accAngle + span / 2; accAngle += span;
+      return { n, idx, angle };
+    });
+  }
+
   const nodeMap = new Map();
-  let accAngle = -Math.PI / 2;
-  orderedNodes.forEach((n, idx) => {
-    const id = String(n.id), span = (weights[idx] / totalWeight) * Math.PI * 2;
-    const angle = accAngle + span / 2; accAngle += span;
+  placement.forEach(({ n, idx, angle }) => {
+    const id = String(n.id);
     const load = nodeLoad.get(id) || 0;
     const score = 0.65 * Math.sqrt((n.total || 1) / maxTotal) + 0.35 * Math.sqrt(load / maxLoad);
-    const r = minR + (maxR - minR) * Math.min(1, score);
+    let r = minR + (maxR - minR) * Math.min(1, score);
+    if (n.focus) r = Math.max(r, (minR + maxR) / 2 + 2);
     const rSlot = r + 3 + Math.min(10, load * 0.08);
     const slotArc = Math.min(Math.PI * 0.96, Math.PI * 0.65 + Math.min(0.30, load / 240) * Math.PI);
     nodeMap.set(id, { ...n, id, ringIdx: idx, x: cx + R * Math.cos(angle), y: cy + R * Math.sin(angle), r, rSlot, slotArc, angle, color: colorMap.get(id).hex });
@@ -551,8 +654,9 @@
   const useRadialText = N > 28;
   nodeMap.forEach((n) => {
     const g = el("g");
+    if (n.focus) g.appendChild(el("circle", { cx: n.x, cy: n.y, r: n.r + 8, fill: "none", stroke: n.color, "stroke-width": 1.6, "stroke-dasharray": "2 3" }));
     g.appendChild(el("circle", { cx: n.x, cy: n.y, r: n.r + 2.5, fill: "#ffffff" }));
-    g.appendChild(el("circle", { cx: n.x, cy: n.y, r: n.r, fill: n.color, stroke: n.color, "stroke-width": 2.6 }));
+    g.appendChild(el("circle", { cx: n.x, cy: n.y, r: n.r, fill: n.color, stroke: n.color, "stroke-width": n.focus ? 4 : 2.6 }));
     g.appendChild(el("text", { x: n.x, y: n.y + n.r * 0.35, "text-anchor": "middle", fill: "#ffffff", "font-size": Math.max(10, Math.round(n.r * 0.78)), "font-weight": "700" }, firstGrapheme(n.name)));
 
     if (n.avatar) {
@@ -561,18 +665,24 @@
       const img = el("image", { href: n.avatar, x: n.x - n.r, y: n.y - n.r, width: n.r * 2, height: n.r * 2, "clip-path": `url(#${clipId})`, preserveAspectRatio: "xMidYMid slice" });
       img.addEventListener("error", () => { img.style.display = "none"; });
       g.appendChild(img);
-      g.appendChild(el("circle", { cx: n.x, cy: n.y, r: n.r, fill: "none", stroke: n.color, "stroke-width": 2.6 }));
+      g.appendChild(el("circle", { cx: n.x, cy: n.y, r: n.r, fill: "none", stroke: n.color, "stroke-width": n.focus ? 4 : 2.6 }));
     }
 
     const cos = Math.cos(n.angle), sin = Math.sin(n.angle), pad = n.r + 10;
     const lx = n.x + cos * pad, ly = n.y + sin * pad;
-    if (useRadialText) {
+    if (n.focus) {
+      g.appendChild(el("text", { x: n.x.toFixed(1), y: (n.y - n.r - 14).toFixed(1), "text-anchor": "middle", fill: "#0f172a", "font-size": "14", "font-weight": "700", stroke: "#fafcff", "stroke-width": "3.5", "paint-order": "stroke" }, truncateName(n.name, 12)));
+    } else if (useRadialText) {
       const deg = (n.angle * 180) / Math.PI, flip = cos < 0;
-      g.appendChild(el("text", { x: lx.toFixed(1), y: ly.toFixed(1), "text-anchor": flip ? "end" : "start", "dominant-baseline": "central", transform: `rotate(${(flip ? deg + 180 : deg).toFixed(1)} ${lx.toFixed(1)} ${ly.toFixed(1)})`, fill: "#334155", "font-size": "11", "font-weight": "600" }, truncateName(n.name, 9)));
+      const sideRoom = Math.abs(cos) > 0.35 ? (cos > 0 ? W - (n.x + n.r + 10) - 8 : n.x - (n.r + 10) - 8) : 240;
+      const sideChars = Math.max(4, Math.min(9, Math.floor(sideRoom / 11)));
+      g.appendChild(el("text", { x: lx.toFixed(1), y: ly.toFixed(1), "text-anchor": flip ? "end" : "start", "dominant-baseline": "central", transform: `rotate(${(flip ? deg + 180 : deg).toFixed(1)} ${lx.toFixed(1)} ${ly.toFixed(1)})`, fill: "#334155", "font-size": "11", "font-weight": "600" }, truncateName(n.name, sideChars)));
     } else {
       const anchor = cos > 0.25 ? "start" : cos < -0.25 ? "end" : "middle";
       const dy = sin < -0.75 ? -3 : sin > 0.75 ? 11 : 4;
-      g.appendChild(el("text", { x: lx.toFixed(1), y: (ly + dy).toFixed(1), "text-anchor": anchor, fill: n.index <= 3 ? "#0f172a" : "#334155", "font-size": "12.5", "font-weight": n.index <= 3 ? "700" : "600" }, truncateName(n.name, 10)));
+      const sideRoom = Math.abs(cos) > 0.35 ? (cos > 0 ? W - (n.x + n.r + 10) - 8 : n.x - (n.r + 10) - 8) : 240;
+      const sideChars = Math.max(4, Math.min(12, Math.floor(sideRoom / 12.5)));
+      g.appendChild(el("text", { x: lx.toFixed(1), y: (ly + dy).toFixed(1), "text-anchor": anchor, fill: n.focus ? "#0f172a" : n.index <= 3 ? "#0f172a" : "#334155", "font-size": n.focus ? "14" : "12.5", "font-weight": n.focus || n.index <= 3 ? "700" : "600" }, truncateName(n.name, Math.min(n.focus ? 12 : 10, sideChars))));
     }
     nodeLayer.appendChild(g);
   });

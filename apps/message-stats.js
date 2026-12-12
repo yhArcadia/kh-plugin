@@ -18,7 +18,7 @@ import { headsDir, pluginRoot, statsDbPath } from '../components/paths.js';
 import { isDivingGroup, isGroupAllowed } from '../utils/group-policy.js';
 import { log } from '../utils/logger.js';
 import { parseQuery } from '../services/message-stats/query.js';
-import { buildRelationBoard, buildRelationGraph, formatRelationBoard, parseRelationArgs, withMutualAvatars } from '../services/message-stats/relations.js';
+import { buildFocusGraph, buildRelationBoard, buildRelationGraph, formatRelationBoard, parseRelationArgs, withMutualAvatars } from '../services/message-stats/relations.js';
 import { getGroupName } from '../utils/group-name.js';
 import { attachMemberAvatars } from '../utils/member-avatar.js';
 import { backfillCoverage } from '../services/message-stats/backfill.js';
@@ -54,7 +54,7 @@ export class MessageStats extends plugin {
   constructor() {
     super({
       name: 'kh插件-发言统计', dsc: '查询群成员发言概览', event: 'message', priority: 5000,
-      rule: [{ reg: '^#?(?:发言统计|kh发言|发言热力图|群发言榜|发言趋势)', fnc: 'overview' }, { reg: '^#kh关系(?:图)?(?:\\s|$)', fnc: 'relations' },
+      rule: [{ reg: '^#?(?:发言统计|kh发言|发言热力图|群发言榜|发言趋势)', fnc: 'overview' }, { reg: '^#(?:kh关系(?:图)?|我的关系图)(?:\\s|$)', fnc: 'relations' },
         { reg: '^#kh补录(?:\\s*\\d+天)?$', fnc: 'backfill' },
         { reg: '^#kh(?:备份$|清理过期统计$|清空正文(?:\\s*确认)?$|导出发言(?:\\s|$))', fnc: 'maintain' }]
     });
@@ -157,7 +157,10 @@ export class MessageStats extends plugin {
       return true;
     }
     let request;
-    try { request = parseRelationArgs(e.msg); }
+    let raw = String(e.msg ?? '').trim();
+    // #我的关系图 是 #kh关系图 我 的别名：目标成员固定为发送者本人
+    if (/^#?我的关系图/.test(raw)) raw = '#kh关系图 我 ' + raw.replace(/^#?我的关系图/, '').trim();
+    try { request = parseRelationArgs(raw); }
     catch (err) { await e.reply(err.message); return true; }
     const gid = Number(e.group_id);
     if (!Number.isSafeInteger(gid) || gid <= 0) { await e.reply('请在群内使用关系查询'); return true; }
@@ -165,19 +168,19 @@ export class MessageStats extends plugin {
     const me = request.mine ? Number(e.user_id) : null;
     const configuredMembers = Math.min(60, Math.max(3, Number(config.messageStatsRelationMembers) || 15));
     const members = request.members ?? configuredMembers;
+    const focusMembers = Math.min(40, Math.max(3, request.members ?? configuredMembers));
     const boardLimit = request.members ? Math.min(30, Math.max(3, request.members)) : 10;
     const groupTitle = getGroupName(gid);
-    const title = request.mine
-      ? '我的互动关系 · ' + (e.sender?.card || e.sender?.nickname || e.user_id)
-      : '群友互动关系 · ' + groupTitle + '(' + gid + ')';
-    const graphTitle = request.mine
-      ? '我的互动关系 · ' + (e.sender?.card || e.sender?.nickname || e.user_id)
-      : '群友关系网 · ' + groupTitle;
+    const nick = e.sender?.card || e.sender?.nickname || e.user_id;
+    const title = request.mine ? '我的互动关系 · ' + nick : '群友互动关系 · ' + groupTitle + '(' + gid + ')';
+    const graphTitle = request.mine ? '我的关系图 · ' + nick : '群友关系网 · ' + groupTitle;
     try {
       const board = buildRelationBoard(recorder.store, gid, request.start, request.end, { me, limit: boardLimit });
       const text = formatRelationBoard(board, request, title);
       if (!request.graph) { await e.reply(text); return true; }
-      const graph = buildRelationGraph(recorder.store, gid, request.start, request.end, { limit: members });
+      const graph = request.mine
+        ? buildFocusGraph(recorder.store, gid, request.start, request.end, { focus: Number(e.user_id), limit: focusMembers })
+        : buildRelationGraph(recorder.store, gid, request.start, request.end, { limit: members });
       if (graph.nodes.length < 3 || !graph.lines.length) {
         await e.reply(text + '\n\n互动成员太少，暂不生成关系网');
         return true;
@@ -205,9 +208,11 @@ export class MessageStats extends plugin {
           screenshot('stats-relation', randomUUID(), {
             target: graphTitle,
             rangeText: request.range,
-            stats: '统计口径：@ 与回复行为 · 图中展示互动最多的 ' + graph.nodes.length + ' 人',
-            total: graph.total,
-            kinds: graph.kinds,
+            stats: request.mine
+              ? '统计口径：@ 与回复行为 · 以我为中心，含互动最多的 ' + (graph.nodes.length - 1) + ' 人，并显示这些人之间的关联'
+              : '统计口径：@ 与回复行为 · 图中展示互动最多的 ' + graph.nodes.length + ' 人',
+            total: request.mine ? (graph.myTotal ?? graph.total) : graph.total,
+            kinds: request.mine ? (graph.myKinds ?? graph.kinds) : graph.kinds,
             people: graph.people,
             imgType: 'png',
             nodes,
