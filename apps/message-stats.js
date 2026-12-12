@@ -9,7 +9,7 @@
  * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
  */
 
-import { bodyScale, screenshot } from '../components/render.js';
+import { screenshot } from '../components/render.js';
 import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { config } from '../components/runtime.js';
@@ -19,25 +19,14 @@ import { isDivingGroup, isGroupAllowed } from '../utils/group-policy.js';
 import { log } from '../utils/logger.js';
 import { parseQuery } from '../services/message-stats/query.js';
 import { buildFocusGraph, buildRelationGraph, parseRelationGraphArgs, withMutualAvatars } from '../services/message-stats/relations.js';
+import { buildGroupStats, buildMemberStats, parseStatsArgs } from '../services/message-stats/report.js';
 import { getGroupName } from '../utils/group-name.js';
 import { attachMemberAvatars } from '../utils/member-avatar.js';
 import { backfillCoverage } from '../services/message-stats/backfill.js';
 import { isFulltextEnabled } from '../services/message-stats/fulltext.js';
 import { currentRecorder, readStats } from '../services/message-stats/listener.js';
 
-function heatCalendar(request, bands) {
-  const months = new Map();
-  let max = 1;
-  for (const counts of Object.values(bands)) max = Math.max(max, ...counts);
-  for (let t = request.start; t < request.end; t += 86400) {
-    const date = new Date((t+28800)*1000).toISOString().slice(0,10);
-    const month = date.slice(0,7);
-    if (!months.has(month)) months.set(month, { month, days:[] });
-    const counts = bands[date.replaceAll('-','')] || [0,0,0,0];
-    months.get(month).days.push({ day: Number(date.slice(8)), shades: counts.map(n => n ? 0.18 + 0.82*Math.log1p(n)/Math.log1p(max) : 0) });
-  }
-  return [...months.values()];
-}
+
 
 function backupUsage(directory, exclude) {
   try {
@@ -52,6 +41,17 @@ let running = 0;
 let maintaining = false;
 const RELATION_MAX_TARGETS = 3;
 
+async function statsAvatars(ids) {
+  const list = (Array.isArray(ids) ? ids : [])
+    .filter(id => Number.isSafeInteger(Number(id)) && Number(id) > 0)
+    .map(id => ({ id: Number(id), name: String(id) }));
+  if (!list.length) return new Map();
+  const nodes = await attachMemberAvatars(list).catch(err => {
+    log.w('发言统计头像加载失败', err);
+    return list;
+  });
+  return new Map(nodes.map(node => [Number(node.id), { avatar: node.avatar || '', accentColor: node.accentColor || '' }]));
+}
 // 关系图指令里的 @ 目标（支持一次 @ 多人；忽略 @全体和 Bot 自己）
 function relationTargetIds(e) {
   const ids = [];
@@ -88,7 +88,9 @@ export class MessageStats extends plugin {
   constructor() {
     super({
       name: 'kh插件-发言统计', dsc: '查询群成员发言概览', event: 'message', priority: 5000,
-      rule: [{ reg: '^#?(?:发言统计|kh发言|发言热力图|群发言榜|发言趋势)', fnc: 'overview' },
+      rule: [
+        { reg: '^#?(?:发言统计群|群发言统计)(?:\\s|$)', fnc: 'groupStats' },
+        { reg: '^#?(?:发言统计|kh发言)(?:\\s|$)', fnc: 'personalStats' },
         { reg: '^#?(?:群关系网|群关系图)', fnc: 'groupRelations' },
         { reg: '^#?(?:关系网|关系图)', fnc: 'personalRelations' },
         { reg: '^#kh补录(?:\\s*\\d+天)?$', fnc: 'backfill' },
@@ -255,107 +257,83 @@ export class MessageStats extends plugin {
     finally { clearTimeout(timer); }
     await e.reply(image || (title + ' 渲染失败，请稍后再试'));
   }
-  async overview(e) {
+  async groupStats(e) {
     if (isDivingGroup(e, config) || config.userBlacklist.includes(Number(e.user_id))) return false;
-    let request;
-    const trend = /^#?发言趋势/.test(e.msg);
-    const heatmap = /^#?发言热力图/.test(e.msg);
-    const ranking = /^#?群发言榜/.test(e.msg);
-    const directToGroup = heatmap || /^#?发言统计/.test(e.msg);
-    try {
-      let msg = e.msg;
-      if (trend) msg=msg.replace(/^#?发言趋势/,'#发言统计 ');
-      if (heatmap) msg = msg.replace(/^#?发言热力图/, '#发言统计 一年 ');
-      if (ranking) msg = msg.replace(/^#?群发言榜/, '#发言统计 群 ');
-      request = parseQuery({ msg, group_id:e.group_id, user_id:e.user_id, at:e.at, sender:e.sender,
-        member:e.member, isMaster:e.isMaster }, config);
-      if (trend && request.type) throw Error('长期趋势按全部消息统计，不支持类型筛选');
-      request.allMonths = trend && !/(?:\d+天|本月|上月|一年)/.test(msg);
-      request.view = trend ? 'trend' : ranking ? 'ranking' : heatmap ? 'heatmap' : 'overview';
+    const recorder = currentRecorder();
+    if (!recorder || recorder.phase !== '就绪' || !recorder.store) {
+      await e.reply('发言统计库未就绪，请稍后再试');
+      return true;
     }
+    let request;
+    try { request = parseStatsArgs(e.msg); }
     catch (err) { await e.reply(err.message); return true; }
-    if (!isGroupAllowed(request.groupId, config)) { await e.reply('该群不在插件允许范围'); return true; }
-    const send = async payload => {
-      if (directToGroup) {
-        if (e.message_type === 'group' && Number(e.group_id) === Number(request.groupId)) {
-          return e.reply(payload);
-        }
-        try {
-          await e.bot.pickGroup(request.groupId).sendMsg(payload);
-          return;
-        } catch (err) {
-          await e.reply('发送到目标群失败，请确认 Bot 仍在群内');
-          return;
-        }
-      }
-      if (request.privateReply && e.message_type !== 'private') {
-        await e.bot.pickFriend(e.user_id).sendMsg(payload);
-      } else await e.reply(payload);
-    };
-    if (running >= 2) { await e.reply('发言统计正在查询，请稍后再试'); return true; }
-    running++;
+    const gid = Number(e.group_id);
+    if (!Number.isSafeInteger(gid) || gid <= 0) { await e.reply('请在群内使用发言统计'); return true; }
+    if (!isGroupAllowed(gid, config)) { await e.reply('该群不在插件允许范围'); return true; }
     try {
-      const data = await readStats(statsDbPath, request);
-      if (ranking || trend) {
-        const lines = trend ? data.trend.map(row=>row.month+'　'+row.n+' 条 · '+row.chars+' 字') : data.ranking.map((row,i) => (i+1) + '. ' + row.name + '　' + row.n + ' 条');
-        const heading = trend ? '发言趋势 · ' + (request.allMonths ? '最近有记录的 24 个月' : request.range) : '群发言榜 · ' + request.range;
-        const empty = trend && !data.available
-          ? '长期趋势未开启：请主人在锅巴开启「长期发言趋势」（messageStatsRollup: true）后重试'
-          : '暂无记录';
-        const reply = heading + '\n' + (lines.join('\n') || empty);
-        if (directToGroup) await send(reply);
-        else if (request.privateReply && e.message_type !== 'private') {
-          try { await e.bot.pickFriend(e.user_id).sendMsg(reply); } catch { await e.reply('私发统计失败'); }
-        } else await e.reply(reply);
-        return true;
+      const report = buildGroupStats(recorder.store, gid, { days: request.days, groupName: getGroupName(gid) });
+      const avatars = await statsAvatars(report.avatarIds);
+      for (const item of report.fields.ranking) item.avatar = avatars.get(Number(item.id))?.avatar || '';
+      for (const pair of report.fields.bestPairs) {
+        pair.leftAvatar = avatars.get(Number(pair.leftId))?.avatar || '';
+        pair.rightAvatar = avatars.get(Number(pair.rightId))?.avatar || '';
       }
-      const target = data.name || '全群';
-      const peak = data.hours.indexOf(Math.max(...data.hours));
-      const lines = [target + ' · 发言统计（' + request.range + '）',
-      '消息 ' + data.total + ' 条，文字 ' + data.chars + ' 字，图片 ' + data.images + ' 张，表情 ' + data.faces + ' 个'];
-      if (request.type) lines.push('按消息主类型筛选：' + request.type);
-      if (data.total) lines.push('活跃 ' + Object.keys(data.dates).length + ' 天，最活跃时段 ' + peak + ':00–' + (peak + 1) + ':00（北京时间）');
-      else lines.push('这段时间内没有符合条件的已采集记录');
-      let response = lines.join('\n');
-      let timer;
-      try {
-        const days = [];
-        const end = new Date((request.end - 1 + 28800) * 1000);
-        for (let offset = 29; offset >= 0; offset--) {
-          const date = new Date(end.getTime() - offset * 86400000);
-          const key = date.toISOString().slice(0, 10).replaceAll('-', '');
-          const count = data.dates[key] || 0;
-          days.push({
-            label: key.slice(4, 6) + '/' + key.slice(6), count,
-            outside: Math.floor(date.getTime() / 1000) - 28800 < request.start
-          });
-        }
-        const peakCount = Math.max(1, ...data.hours);
-        const names = { text: '文字', image: '图片', face: '表情', mface: '动画表情', record: '语音', video: '视频', file: '文件', forward: '转发', card: '卡片', reply: '回复', at: '提及', poke: '戳一戳', other: '其他' };
-        const image = await Promise.race([
-          screenshot(heatmap ? 'stats-heatmap' : 'stats-overview', randomUUID(), {
-            calendar: heatmap ? heatCalendar(request,data.bands) : null,
-            target, range: request.range,
-            filter: names[request.type] || request.type, data, days, scale: bodyScale(config.renderScale),
-            hours: data.hours.map((n, h) => ({ h, height: Math.round(n / peakCount * 100) })),
-            types: Object.entries(data.types).sort((a, b) => b[1] - a[1]).map(([key, n]) => ({ label: names[key] || key, n }))
-          }),
-          new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('渲染超时')), 15000); })
-        ]);
-        if (image) response = image;
-      } catch (err) { log.w('发言概览卡降级为文字', err); }
-      finally { clearTimeout(timer); }
-      if (directToGroup) await send(response);
-      else if (request.privateReply && e.message_type !== 'private') {
-        try {
-          const result = await e.bot.pickFriend(e.user_id).sendMsg(response);
-          if (!result) throw new Error('私发未确认');
-        } catch { await e.reply('私发统计失败，请检查与 Bot 的好友关系'); }
-      } else await e.reply(response);
+      await this.sendStatsReport(e, 'stats-group', report);
     } catch (err) {
-      log.w('发言统计概览读取失败', err);
-      await e.reply('暂时无法读取统计库，请主人用 #kh统计 查看采集状态');
-    } finally { running--; }
+      log.w('群发言统计生成失败', err);
+      await e.reply('群发言统计生成失败，请稍后再试');
+    }
     return true;
+  }
+
+  async personalStats(e) {
+    if (isDivingGroup(e, config) || config.userBlacklist.includes(Number(e.user_id))) return false;
+    const recorder = currentRecorder();
+    if (!recorder || recorder.phase !== '就绪' || !recorder.store) {
+      await e.reply('发言统计库未就绪，请稍后再试');
+      return true;
+    }
+    let request;
+    try { request = parseStatsArgs(e.msg); }
+    catch (err) { await e.reply(err.message); return true; }
+    const gid = Number(e.group_id);
+    if (!Number.isSafeInteger(gid) || gid <= 0) { await e.reply('请在群内使用发言统计'); return true; }
+    if (!isGroupAllowed(gid, config)) { await e.reply('该群不在插件允许范围'); return true; }
+    const targetId = relationTargetIds(e)[0] || Number(e.user_id);
+    if (!canQueryMember(e, targetId)) {
+      await e.reply('没有权限查看他人的发言统计（可在锅巴调整「查看他人发言统计」权限）');
+      return true;
+    }
+    try {
+      const report = buildMemberStats(recorder.store, gid, {
+        days: request.days, userId: targetId, groupName: getGroupName(gid)
+      });
+      const avatars = await statsAvatars(report.avatarIds);
+      report.fields.avatar = avatars.get(Number(targetId))?.avatar || '';
+      for (const item of report.fields.myInteractions) item.avatar = avatars.get(Number(item.id))?.avatar || '';
+      for (const item of report.fields.interactionsToMe) item.avatar = avatars.get(Number(item.id))?.avatar || '';
+      await this.sendStatsReport(e, 'stats-member', report);
+    } catch (err) {
+      log.w('个人发言统计生成失败', err);
+      await e.reply('发言统计生成失败，请稍后再试');
+    }
+    return true;
+  }
+
+  async sendStatsReport(e, templateName, report) {
+    let image = null, timer;
+    try {
+      image = await Promise.race([
+        screenshot(templateName, randomUUID(), {
+          ...report.fields,
+          chartDataJson: JSON.stringify(report.chartData),
+          imgType: 'png'
+        }),
+        new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('统计卡渲染超时')), 20000); })
+      ]);
+    } catch (err) {
+      log.w('发言统计卡渲染失败', err);
+    } finally { clearTimeout(timer); }
+    await e.reply(image || '发言统计渲染失败，请稍后再试');
   }
 }

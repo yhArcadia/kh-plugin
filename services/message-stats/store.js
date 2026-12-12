@@ -313,6 +313,7 @@ export function openStore(DatabaseSync, filename) {
         });
       },
       coverage(gid, kind) { return coverageRows.all(gid, kind); },
+      read(sql, params = []) { return db.prepare(sql).all(...params).map(row => ({ ...row })); },
       mentionEdges(gid, from, to) { return mentionEdgeRows.all(gid, from, to).map(row => ({ ...row })); },
       memberNames(gid) {
         const names = new Map();

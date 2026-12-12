@@ -1,0 +1,963 @@
+<!--
+ * @Author: 渔火Arcadia  https://github.com/yhArcadia
+ * @Date: 2026-12-13 01:23:12
+ * @LastEditors: 渔火Arcadia
+ * @LastEditTime: 2026-12-13 01:29:14
+ * @FilePath: /kh-plugin/resources/template/stats-member.html
+ * @Description: 
+ * 
+ * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
+-->
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <style>{{@khFontCss}}</style>
+  <title>个人发言全景报告</title>
+  <style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    width: 1000px;
+    background: #ECF2F7;
+    font-family: KHUnified, -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    color: #1E293B;
+    padding: 28px;
+    -webkit-font-smoothing: antialiased;
+  }
+  .report-container {
+    width: 944px;
+    background: #FFFFFF;
+    border-radius: 24px;
+    box-shadow: 0 12px 36px rgba(148, 163, 184, 0.16);
+    padding: 36px 36px 28px;
+    overflow: hidden;
+  }
+  .header {
+    text-align: center;
+    margin-bottom: 24px;
+  }
+  .header h1 {
+    font-size: 28px;
+    font-weight: 800;
+    color: #0F172A;
+    letter-spacing: 0.5px;
+  }
+  .header .subtitle {
+    margin-top: 8px;
+    font-size: 14px;
+    color: #64748B;
+  }
+  .header .divider {
+    height: 1px;
+    background: #E2E8F0;
+    margin-top: 20px;
+  }
+
+  /* Identity Card (Member Only) */
+  .identity-card {
+    display: flex;
+    align-items: center;
+    gap: 22px;
+    margin-bottom: 22px;
+    padding: 4px 6px;
+  }
+  .avatar-wrapper {
+    width: 92px;
+    height: 92px;
+    border-radius: 50%;
+    padding: 3px;
+    background: linear-gradient(135deg, #D6C7B2, #CBEBFF);
+    flex-shrink: 0;
+  }
+  .avatar-img, .avatar-fallback {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    object-fit: cover;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #E0F2FE;
+    color: #0284C7;
+    font-size: 36px;
+    font-weight: 800;
+  }
+  .identity-info {
+    flex: 1;
+    min-width: 0;
+  }
+  .name-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .name-text {
+    font-size: 26px;
+    font-weight: 800;
+    color: #0F172A;
+    max-width: 480px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .rank-badge {
+    display: inline-block;
+    background: #CBEBFF;
+    color: #0369A1;
+    font-size: 14px;
+    font-weight: 700;
+    padding: 5px 14px;
+    border-radius: 999px;
+  }
+  .tag-row {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+    flex-wrap: wrap;
+  }
+  .tag {
+    font-size: 13px;
+    font-weight: 600;
+    padding: 4px 12px;
+    border-radius: 999px;
+  }
+  .tag-purple { background: #EDE9FE; color: #6D28D9; }
+  .tag-amber  { background: #FEF3C7; color: #B45309; }
+  .tag-blue   { background: #E0F2FE; color: #0369A1; }
+  .tag-green  { background: #DCFCE7; color: #15803D; }
+
+  /* KPI Grid */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 14px;
+    margin-bottom: 22px;
+  }
+  .kpi-box {
+    background: #F8F4ED;
+    border: 1px solid #EFE7DA;
+    border-radius: 16px;
+    padding: 18px 14px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+  .kpi-val {
+    font-size: 28px;
+    font-weight: 800;
+    color: #0F172A;
+    line-height: 1.2;
+  }
+  .kpi-label {
+    font-size: 13px;
+    color: #64748B;
+    margin-top: 6px;
+    font-weight: 600;
+  }
+  .kpi-sub {
+    font-size: 12px;
+    color: #94A3B8;
+    margin-top: 4px;
+  }
+  .kpi-badge {
+    display: inline-block;
+    margin-top: 6px;
+    padding: 2px 10px;
+    border-radius: 999px;
+    background: #DCFCE7;
+    color: #15803D;
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  /* Section Card */
+  .section-card {
+    background: #FFFFFF;
+    border: 1px solid #E8EEF5;
+    border-radius: 18px;
+    padding: 20px 22px;
+    margin-bottom: 20px;
+  }
+  .section-title-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 14px;
+  }
+  .section-title {
+    font-size: 17px;
+    font-weight: 800;
+    color: #0F172A;
+  }
+  .section-sub {
+    font-size: 12px;
+    color: #64748B;
+    margin-left: 8px;
+    font-weight: 500;
+  }
+  .legend-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    font-size: 12px;
+    color: #64748B;
+  }
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .legend-line {
+    width: 16px;
+    height: 3px;
+    border-radius: 2px;
+  }
+  .legend-dash {
+    width: 16px;
+    height: 0;
+    border-top: 2px dashed #94A3B8;
+  }
+  .legend-dot {
+    width: 11px;
+    height: 11px;
+    border-radius: 3px;
+  }
+
+  /* Two-Column Grid */
+  .two-col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 18px;
+    margin-bottom: 20px;
+  }
+  .two-col .section-card {
+    margin-bottom: 0;
+  }
+
+  /* Segmented Bar (Types) */
+  .seg-labels {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    color: #475569;
+    margin-bottom: 6px;
+    font-weight: 600;
+  }
+  .seg-bar {
+    display: flex;
+    height: 26px;
+    border-radius: 8px;
+    overflow: hidden;
+    gap: 2px;
+    margin-bottom: 18px;
+  }
+  .seg-item {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #FFFFFF;
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+
+  /* Length Distribution */
+  .len-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: #334155;
+    margin-bottom: 10px;
+  }
+  .len-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px 18px;
+  }
+  .len-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 13px;
+  }
+  .len-label { color: #475569; }
+  .len-val { font-weight: 700; color: #0F172A; }
+
+  /* Power Concentration (Group) */
+  .power-sub {
+    font-size: 13px;
+    color: #475569;
+    margin-bottom: 14px;
+  }
+  .power-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 12px;
+    font-size: 13px;
+  }
+  .power-row:last-child { margin-bottom: 0; }
+  .power-name { width: 68px; color: #334155; font-weight: 600; flex-shrink: 0; }
+  .power-track {
+    flex: 1;
+    height: 12px;
+    background: #F1F5F9;
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .power-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: #38BDF8;
+  }
+  .power-pct { width: 42px; text-align: right; font-weight: 700; color: #0F172A; }
+
+  /* Highlights 3-col */
+  .highlights-wrap {
+    margin-bottom: 20px;
+  }
+  .highlights-heading {
+    font-size: 17px;
+    font-weight: 800;
+    color: #0F172A;
+    margin-bottom: 12px;
+    padding-left: 4px;
+  }
+  .highlights-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+  }
+  .hl-card {
+    background: #F8F4ED;
+    border: 1px solid #EFE7DA;
+    border-radius: 16px;
+    padding: 16px 18px;
+  }
+  .hl-label { font-size: 13px; color: #64748B; font-weight: 600; }
+  .hl-val { font-size: 20px; font-weight: 800; color: #0F172A; margin-top: 6px; }
+  .hl-desc { font-size: 12px; color: #94A3B8; margin-top: 4px; }
+
+  /* Interactions (Member) */
+  .interact-list { display: flex; flex-direction: column; gap: 12px; }
+  .interact-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .mini-avatar {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    object-fit: cover;
+    background: #E0F2FE;
+    color: #0284C7;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 800;
+    font-size: 15px;
+    flex-shrink: 0;
+  }
+  .pill-name {
+    background: #CBEBFF;
+    color: #0F172A;
+    font-size: 14px;
+    font-weight: 700;
+    padding: 6px 14px;
+    border-radius: 10px;
+    max-width: 160px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .interact-right {
+    margin-left: auto;
+    text-align: right;
+  }
+  .interact-count {
+    font-size: 14px;
+    font-weight: 700;
+    color: #0F172A;
+  }
+  .mutual-tag {
+    display: inline-block;
+    margin-top: 3px;
+    background: #FFE4E6;
+    color: #E11D48;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+  }
+
+  /* Group Top 5 Ranking (kh-plugin Diving King Style) */
+  .rank-list { display: flex; flex-direction: column; gap: 14px; }
+  .rank-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .rank-num {
+    width: 34px;
+    font-size: 17px;
+    font-weight: 800;
+    font-style: italic;
+    color: #94A3B8;
+    text-align: center;
+    flex-shrink: 0;
+  }
+  .rank-bar-area {
+    flex: 1;
+    position: relative;
+    height: 38px;
+    display: flex;
+    align-items: center;
+  }
+  .rank-bar-fill {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    background: #CBEBFF;
+    border-radius: 10px;
+    min-width: 44px;
+  }
+  .rank-bar-name {
+    position: relative;
+    z-index: 1;
+    padding-left: 14px;
+    font-size: 15px;
+    font-weight: 700;
+    color: #0F172A;
+    max-width: 440px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .rank-bar-val {
+    position: relative;
+    z-index: 1;
+    margin-left: auto;
+    padding-right: 12px;
+    font-size: 14px;
+    font-weight: 600;
+    color: #475569;
+    white-space: nowrap;
+  }
+
+  /* Group Best Pairs Top 3 */
+  .pair-list { display: flex; flex-direction: column; gap: 14px; }
+  .pair-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: #F8FAFC;
+    border: 1px solid #EEF2F6;
+    border-radius: 14px;
+    padding: 10px 18px;
+  }
+  .pair-side {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 240px;
+  }
+  .pair-side.right {
+    justify-content: flex-end;
+  }
+  .pair-name {
+    font-size: 15px;
+    font-weight: 700;
+    color: #0F172A;
+    max-width: 170px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .pair-mid {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: #94A3B8;
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .pair-pill {
+    background: #CBEBFF;
+    color: #0369A1;
+    font-size: 13px;
+    font-weight: 700;
+    padding: 5px 14px;
+    border-radius: 999px;
+  }
+
+  /* Calendar 3x4 */
+  .cal-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 18px 20px;
+  }
+  .cal-month-title {
+    text-align: center;
+    font-size: 13px;
+    font-weight: 700;
+    color: #334155;
+    margin-bottom: 6px;
+  }
+
+  /* Empty State */
+  .empty-state {
+    text-align: center;
+    padding: 64px 20px;
+    color: #64748B;
+    font-size: 16px;
+  }
+
+  /* Footer */
+  .footer {
+    text-align: center;
+    margin-top: 24px;
+    padding-top: 16px;
+    border-top: 1px solid #E2E8F0;
+    font-size: 13px;
+    color: #94A3B8;
+  }
+</style>
+  <style>body { zoom: 2; transform-origin: 0 0; }</style>
+</head>
+<body>
+  
+  <svg width="0" height="0" style="position:absolute">
+    <defs>
+      <linearGradient id="skyAreaGrad" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.35"/>
+        <stop offset="100%" stop-color="#38BDF8" stop-opacity="0.02"/>
+      </linearGradient>
+      <pattern id="missingStripe" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <rect width="6" height="6" fill="#F1F5F9"/>
+        <line x1="0" y1="0" x2="0" y2="6" stroke="#CBD5E1" stroke-width="2"/>
+      </pattern>
+    </defs>
+  </svg>
+
+  
+  <div class="report-container">
+    <div class="header">
+      <h1>个人发言全景报告 · {{rangeText}}</h1>
+      <div class="subtitle">{{groupName}}({{groupId}}) · 统计周期 {{startDate}} 至 {{endDate}}</div>
+      <div class="divider"></div>
+    </div>
+
+    {{if !total || total <= 0}}
+    <div class="empty-state">暂无发言记录，快去群里冒个泡吧！</div>
+    {{else}}
+    <div class="identity-card">
+      <div class="avatar-wrapper">
+        {{if avatar}}<img class="avatar-img" src="{{avatar}}" alt="">{{else}}<div class="avatar-fallback">{{nickname ? nickname.slice(0,1) : '?'}}</div>{{/if}}
+      </div>
+      <div class="identity-info">
+        <div class="name-row">
+          <span class="name-text">{{nickname}}</span>
+          <span class="rank-badge">群内第 {{rank}} 名 · 贡献 {{shareText}}</span>
+        </div>
+        <div class="tag-row">
+          {{each tags tag}}<span class="tag {{tag.class || 'tag-blue'}}">{{tag.name}}</span>{{/each}}
+        </div>
+      </div>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi-box"><span class="kpi-val">{{totalText || total}}</span><span class="kpi-label">总发言条数</span>{{if trend}}<span class="kpi-badge">较上期 {{trend}}</span>{{/if}}</div>
+      <div class="kpi-box"><span class="kpi-val">{{charsText || chars}}</span><span class="kpi-label">总字数</span><span class="kpi-sub">单条均字 {{avgChars}}</span></div>
+      <div class="kpi-box"><span class="kpi-val">{{activeDays}}/{{totalDays}}</span><span class="kpi-label">活跃天数</span><span class="kpi-sub">活跃率 {{activeRate}}</span></div>
+      <div class="kpi-box"><span class="kpi-val">{{dailyAvg}}条</span><span class="kpi-label">日均发言</span><span class="kpi-sub">峰值日 {{peakDay.count}} 条</span></div>
+    </div>
+
+    <div class="section-card">
+      <div class="section-title-row">
+        <span class="section-title">24小时作息对比（我 vs 群平均）</span>
+        <div class="legend-row">
+          <span class="legend-item"><span class="legend-line" style="background:#38BDF8"></span>我（蓝色填充）</span>
+          <span class="legend-item"><span class="legend-dash"></span>群平均（虚线）</span>
+        </div>
+      </div>
+      <svg id="chart-24h" viewBox="0 0 898 155" width="100%" height="155"></svg>
+    </div>
+
+    <div class="two-col">
+      <div class="section-card">
+        <div class="section-title-row"><span class="section-title">5维聊天人格雷达图</span></div>
+        <svg id="chart-radar" viewBox="0 0 410 230" width="100%" height="230"></svg>
+      </div>
+      <div class="section-card">
+        <div class="section-title-row"><span class="section-title">消息类型 & 篇幅 DNA</span></div>
+        <div class="seg-labels">{{each types t}}<span>{{t.name}} {{t.percent}}%</span>{{/each}}</div>
+        <div class="seg-bar">
+          {{each types t}}<div class="seg-item" style="width:{{t.percent}}%;background:{{t.color}}">{{if t.percent >= 8}}{{t.percent}}%{{/if}}</div>{{/each}}
+        </div>
+        <div class="len-title">发言篇幅分布</div>
+        <div class="len-grid">
+          {{each lengthDistribution item}}<div class="len-row"><span class="len-label">{{item.label}}</span><span class="len-val">{{item.percent}}%</span></div>{{/each}}
+        </div>
+      </div>
+    </div>
+
+    <div class="highlights-wrap">
+      <div class="highlights-heading">高光时刻</div>
+      <div class="highlights-grid">
+        <div class="hl-card"><div class="hl-label">最疯狂1小时</div><div class="hl-val">{{highlights.peakHour.time}} · {{highlights.peakHour.count}}条</div><div class="hl-desc">高频发言时刻</div></div>
+        <div class="hl-card"><div class="hl-label">最爱发图日</div><div class="hl-val">{{highlights.peakImage.date}} · {{highlights.peakImage.count}}张</div><div class="hl-desc">斗图主力时刻</div></div>
+        <div class="hl-card"><div class="hl-label">最长连续活跃</div><div class="hl-val">{{highlights.streak.days}}天连击</div><div class="hl-desc">活跃不中断</div></div>
+      </div>
+    </div>
+
+    <div class="highlights-heading">双向互动搭子 <span class="section-sub">（互动最频繁的群友）</span></div>
+    <div class="two-col">
+      <div class="section-card">
+        <div class="section-title-row"><span class="section-title" style="font-size:15px">我最爱找谁 Top 3</span></div>
+        <div class="interact-list">
+          {{each myInteractions u}}
+          <div class="interact-row">
+            {{if u.avatar}}<img class="mini-avatar" src="{{u.avatar}}" alt="">{{else}}<div class="mini-avatar">{{u.name ? u.name.slice(0,1) : '?'}}</div>{{/if}}
+            <span class="pill-name">{{u.name}}</span>
+            <div class="interact-right"><div class="interact-count">{{u.count}}次</div>{{if u.mutual}}<span class="mutual-tag">双向奔赴</span>{{/if}}</div>
+          </div>
+          {{/each}}
+        </div>
+      </div>
+      <div class="section-card">
+        <div class="section-title-row"><span class="section-title" style="font-size:15px">谁最爱找我 Top 3</span></div>
+        <div class="interact-list">
+          {{each interactionsToMe u}}
+          <div class="interact-row">
+            {{if u.avatar}}<img class="mini-avatar" src="{{u.avatar}}" alt="">{{else}}<div class="mini-avatar">{{u.name ? u.name.slice(0,1) : '?'}}</div>{{/if}}
+            <span class="pill-name">{{u.name}}</span>
+            <div class="interact-right"><div class="interact-count">{{u.count}}次</div>{{if u.mutual}}<span class="mutual-tag">双向奔赴</span>{{/if}}</div>
+          </div>
+          {{/each}}
+        </div>
+      </div>
+    </div>
+
+    <div class="section-card">
+      <div class="section-title-row">
+        <span class="section-title">工作日 vs 周末 24小时双线节律</span>
+        <div class="legend-row">
+          <span class="legend-item"><span class="legend-line" style="background:#38BDF8"></span>工作日</span>
+          <span class="legend-item"><span class="legend-line" style="background:#FB923C"></span>周末</span>
+        </div>
+      </div>
+      <svg id="chart-ww" viewBox="0 0 898 155" width="100%" height="155"></svg>
+    </div>
+
+    <div class="section-card">
+      <div class="section-title-row">
+        <span class="section-title">7×24 星期×时段节律矩阵</span>
+        <div class="legend-row">
+          <span>活跃度：</span>
+          <span class="legend-item"><span class="legend-dot" style="background:#E0F2FE"></span>低</span>
+          <span class="legend-item"><span class="legend-dot" style="background:#7DD3FC"></span>中</span>
+          <span class="legend-item"><span class="legend-dot" style="background:#0284C7"></span>高</span>
+        </div>
+      </div>
+      <svg id="chart-7x24" viewBox="0 0 898 195" width="100%" height="195"></svg>
+    </div>
+
+    <div class="section-card">
+      <div class="section-title-row">
+        <span class="section-title">近60天 × 24小时 像素指纹图 <span class="section-sub">（纵轴 0–23点，横轴近60天）</span></span>
+      </div>
+      <svg id="chart-60d" viewBox="0 0 898 205" width="100%" height="205"></svg>
+    </div>
+
+    <div class="section-card">
+      <div class="section-title-row">
+        <span class="section-title">年度发言热力年历 · 365天</span>
+        <div class="legend-row"><span class="legend-item"><span class="legend-dot" style="background:#FFF;border:1px dashed #CBD5E1"></span>缺失数据</span></div>
+      </div>
+      <div id="cal-3x4" class="cal-grid"></div>
+    </div>
+    {{/if}}
+
+    <div class="footer">{{footerText || 'Created By trss-yunzai & kh-plugin'}}</div>
+  </div>
+
+  <script>window.__REPORT_DATA__ = {{@ chartDataJson}};</script>
+  <script>
+(function() {
+  const D = window.__REPORT_DATA__;
+  if (!D || !D.total) return;
+
+  const NS = 'http://www.w3.org/2000/svg';
+  function el(tag, attrs, text) {
+    const node = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs || {})) node.setAttribute(k, v);
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  // Smooth Catmull-Rom to Bezier path
+  function smoothPath(pts) {
+    if (!pts.length) return '';
+    if (pts.length === 1) return `M ${pts[0][0]} ${pts[0][1]}`;
+    let d = `M ${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p0 = pts[Math.max(0, i - 1)];
+      const p1 = pts[i];
+      const p2 = pts[i + 1];
+      const p3 = pts[Math.min(pts.length - 1, i + 2)];
+      const cp1x = p1[0] + (p2[0] - p0[0]) / 6;
+      const cp1y = p1[1] + (p2[1] - p0[1]) / 6;
+      const cp2x = p2[0] - (p3[0] - p1[0]) / 6;
+      const cp2y = p2[1] - (p3[1] - p1[1]) / 6;
+      d += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`;
+    }
+    return d;
+  }
+
+  // 1. 24-Hour Curve (Member vs Group Avg OR Group Full Curve)
+  const svg24 = document.getElementById('chart-24h');
+  if (svg24 && Array.isArray(D.hours)) {
+    const W = 898, H = 155, padL = 26, padR = 26, padT = 28, padB = 26;
+    const plotW = W - padL - padR, plotH = H - padT - padB;
+    const vals = D.hours;
+    const maxV = Math.max(...vals, 1);
+
+    // Normalize groupHours to same scale if present
+    let refVals = null;
+    if (Array.isArray(D.groupHours) && D.groupHours.length === 24) {
+      const gMax = Math.max(...D.groupHours, 1);
+      refVals = D.groupHours.map(v => (v / gMax) * maxV * 0.92);
+    }
+
+    // Horizontal grid lines
+    [0, 0.5, 1].forEach(r => {
+      const y = padT + plotH * (1 - r);
+      svg24.appendChild(el('line', { x1: padL, y1: y, x2: W - padR, y2: y, stroke: '#F1F5F9', 'stroke-width': 1 }));
+    });
+
+    const pts = vals.map((v, i) => [padL + (i / 23) * plotW, padT + plotH * (1 - v / maxV)]);
+    const lineD = smoothPath(pts);
+    const areaD = `${lineD} L ${pts[23][0].toFixed(1)} ${(padT + plotH).toFixed(1)} L ${pts[0][0].toFixed(1)} ${(padT + plotH).toFixed(1)} Z`;
+
+    svg24.appendChild(el('path', { d: areaD, fill: 'url(#skyAreaGrad)' }));
+    svg24.appendChild(el('path', { d: lineD, fill: 'none', stroke: '#38BDF8', 'stroke-width': 2.6 }));
+
+    if (refVals) {
+      const rPts = refVals.map((v, i) => [padL + (i / 23) * plotW, padT + plotH * (1 - v / maxV)]);
+      svg24.appendChild(el('path', { d: smoothPath(rPts), fill: 'none', stroke: '#94A3B8', 'stroke-width': 1.8, 'stroke-dasharray': '5,4' }));
+    }
+
+    // Peak marker
+    let peakIdx = 0;
+    vals.forEach((v, i) => { if (v > vals[peakIdx]) peakIdx = i; });
+    const px = pts[peakIdx][0], py = pts[peakIdx][1];
+    svg24.appendChild(el('line', { x1: px, y1: py, x2: px, y2: padT + plotH, stroke: '#94A3B8', 'stroke-width': 1, 'stroke-dasharray': '3,3' }));
+    svg24.appendChild(el('circle', { cx: px, cy: py, r: 4, fill: '#0284C7', stroke: '#FFFFFF', 'stroke-width': 2 }));
+    svg24.appendChild(el('text', { x: px, y: py - 10, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 700, fill: '#334155' }, `高峰 ${String(peakIdx).padStart(2,'0')}:00`));
+
+    // X-axis labels
+    [0, 4, 8, 12, 16, 20, 23].forEach(h => {
+      const x = padL + (h / 23) * plotW;
+      svg24.appendChild(el('text', { x, y: H - 6, 'text-anchor': 'middle', 'font-size': 12, fill: '#64748B' }, h === 23 ? '23点' : String(h)));
+    });
+  }
+
+  // 2. 5-Dimension Radar Chart (Member Only)
+  const svgRadar = document.getElementById('chart-radar');
+  if (svgRadar && D.radar) {
+    const cx = 205, cy = 118, R = 74;
+    const keys = [
+      ['talk', '话痨度'],
+      ['depth', '篇幅深度'],
+      ['face', '图表情'],
+      ['night', '熬夜指数'],
+      ['interact', '互动热情']
+    ];
+    const angle = i => -Math.PI / 2 + (i * 2 * Math.PI) / 5;
+
+    // Web rings
+    [0.25, 0.5, 0.75, 1].forEach(r => {
+      const pts = keys.map((_, i) => `${(cx + Math.cos(angle(i)) * R * r).toFixed(1)},${(cy + Math.sin(angle(i)) * R * r).toFixed(1)}`).join(' ');
+      svgRadar.appendChild(el('polygon', { points: pts, fill: 'none', stroke: '#E2E8F0', 'stroke-width': 1 }));
+    });
+    // Axes & labels
+    keys.forEach(([k, label], i) => {
+      const x2 = cx + Math.cos(angle(i)) * R;
+      const y2 = cy + Math.sin(angle(i)) * R;
+      svgRadar.appendChild(el('line', { x1: cx, y1: cy, x2, y2, stroke: '#E2E8F0', 'stroke-width': 1 }));
+      const lx = cx + Math.cos(angle(i)) * (R + 22);
+      const ly = cy + Math.sin(angle(i)) * (R + 18) + 4;
+      svgRadar.appendChild(el('text', { x: lx, y: ly, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 600, fill: '#475569' }, label));
+    });
+
+    // Avg polygon
+    if (D.radarAvg) {
+      const avgPts = keys.map(([k], i) => {
+        const v = Math.max(0.1, Math.min(1, D.radarAvg[k] || 0.4));
+        return `${(cx + Math.cos(angle(i)) * R * v).toFixed(1)},${(cy + Math.sin(angle(i)) * R * v).toFixed(1)}`;
+      }).join(' ');
+      svgRadar.appendChild(el('polygon', { points: avgPts, fill: 'none', stroke: '#94A3B8', 'stroke-width': 1.5, 'stroke-dasharray': '4,3' }));
+    }
+
+    // Me polygon
+    const mePts = keys.map(([k], i) => {
+      const v = Math.max(0.1, Math.min(1, D.radar[k] || 0.5));
+      return [cx + Math.cos(angle(i)) * R * v, cy + Math.sin(angle(i)) * R * v];
+    });
+    svgRadar.appendChild(el('polygon', {
+      points: mePts.map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' '),
+      fill: 'rgba(56, 189, 248, 0.28)', stroke: '#38BDF8', 'stroke-width': 2.2
+    }));
+    mePts.forEach(([x, y]) => {
+      svgRadar.appendChild(el('circle', { cx: x, cy: y, r: 3.2, fill: '#0284C7' }));
+    });
+  }
+
+  // 3. Workday vs Weekend Dual Line Chart
+  const svgWW = document.getElementById('chart-ww');
+  if (svgWW && Array.isArray(D.workdayHours) && Array.isArray(D.weekendHours)) {
+    const W = 898, H = 155, padL = 26, padR = 26, padT = 26, padB = 26;
+    const plotW = W - padL - padR, plotH = H - padT - padB;
+    const maxV = Math.max(...D.workdayHours, ...D.weekendHours, 1);
+
+    [0, 0.5, 1].forEach(r => {
+      const y = padT + plotH * (1 - r);
+      svgWW.appendChild(el('line', { x1: padL, y1: y, x2: W - padR, y2: y, stroke: '#F1F5F9', 'stroke-width': 1 }));
+    });
+
+    const wPts = D.workdayHours.map((v, i) => [padL + (i / 23) * plotW, padT + plotH * (1 - v / maxV)]);
+    const ePts = D.weekendHours.map((v, i) => [padL + (i / 23) * plotW, padT + plotH * (1 - v / maxV)]);
+
+    const wLine = smoothPath(wPts);
+    const eLine = smoothPath(ePts);
+    svgWW.appendChild(el('path', { d: `${wLine} L ${wPts[23][0]} ${padT+plotH} L ${wPts[0][0]} ${padT+plotH} Z`, fill: 'rgba(56, 189, 248, 0.14)' }));
+    svgWW.appendChild(el('path', { d: `${eLine} L ${ePts[23][0]} ${padT+plotH} L ${ePts[0][0]} ${padT+plotH} Z`, fill: 'rgba(251, 146, 60, 0.14)' }));
+    svgWW.appendChild(el('path', { d: wLine, fill: 'none', stroke: '#38BDF8', 'stroke-width': 2.4 }));
+    svgWW.appendChild(el('path', { d: eLine, fill: 'none', stroke: '#FB923C', 'stroke-width': 2.4 }));
+
+    [0, 4, 8, 12, 16, 20, 23].forEach(h => {
+      const x = padL + (h / 23) * plotW;
+      svgWW.appendChild(el('text', { x, y: H - 6, 'text-anchor': 'middle', 'font-size': 12, fill: '#64748B' }, h === 23 ? '23点' : String(h)));
+    });
+  }
+
+  // 4. 7x24 Weekday x Hour Matrix
+  const svg7x24 = document.getElementById('chart-7x24');
+  if (svg7x24 && Array.isArray(D.weekdayHours)) {
+    const days = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+    const palette = ['#F1F5F9', '#E0F2FE', '#BAE6FD', '#7DD3FC', '#38BDF8', '#0284C7'];
+    let maxV = 1;
+    D.weekdayHours.forEach(row => row.forEach(v => { if (v > maxV) maxV = v; }));
+
+    const startX = 44, startY = 8, cellW = 31, cellH = 20, gap = 4;
+    D.weekdayHours.forEach((row, r) => {
+      svg7x24.appendChild(el('text', { x: 34, y: startY + r * (cellH + gap) + 14, 'text-anchor': 'end', 'font-size': 12, fill: '#475569' }, days[r]));
+      row.forEach((v, c) => {
+        const level = v <= 0 ? 0 : Math.min(5, Math.ceil((v / maxV) * 5));
+        svg7x24.appendChild(el('rect', {
+          x: startX + c * (cellW + gap),
+          y: startY + r * (cellH + gap),
+          width: cellW, height: cellH, rx: 4,
+          fill: palette[level]
+        }));
+      });
+    });
+    [0, 4, 8, 12, 16, 20, 23].forEach(h => {
+      const x = startX + h * (cellW + gap) + cellW / 2;
+      svg7x24.appendChild(el('text', { x, y: startY + 7 * (cellH + gap) + 14, 'text-anchor': 'middle', 'font-size': 12, fill: '#64748B' }, h === 23 ? '23点' : String(h)));
+    });
+  }
+
+  // 5. 60 Days x 24 Hours Pixel Fingerprint
+  const svg60 = document.getElementById('chart-60d');
+  if (svg60 && Array.isArray(D.days60)) {
+    const palette = ['#F8FAFC', '#E0F2FE', '#BAE6FD', '#7DD3FC', '#38BDF8', '#0284C7'];
+    const startX = 38, startY = 8, colW = 12, rowH = 6, gapX = 2, gapY = 1.5;
+    let maxV = 1;
+    D.days60.forEach(d => {
+      if (!d.missing && Array.isArray(d.hours)) d.hours.forEach(v => { if (v > maxV) maxV = v; });
+    });
+
+    // Y labels
+    [0, 6, 12, 18, 23].forEach(h => {
+      svg60.appendChild(el('text', { x: 30, y: startY + h * (rowH + gapY) + 5, 'text-anchor': 'end', 'font-size': 11, fill: '#64748B' }, `${h}h`));
+    });
+
+    let missStart = -1;
+    D.days60.slice(0, 60).forEach((d, i) => {
+      const x = startX + i * (colW + gapX);
+      if (d.missing) {
+        if (missStart === -1) missStart = i;
+        svg60.appendChild(el('rect', {
+          x, y: startY, width: colW + gapX, height: 24 * (rowH + gapY) - gapY,
+          fill: 'url(#missingStripe)'
+        }));
+      } else {
+        if (missStart !== -1) {
+          const midX = startX + ((missStart + i - 1) / 2) * (colW + gapX) + colW / 2;
+          svg60.appendChild(el('rect', { x: midX - 42, y: startY + 72, width: 84, height: 24, rx: 6, fill: 'rgba(255,255,255,0.9)', stroke: '#CBD5E1' }));
+          svg60.appendChild(el('text', { x: midX, y: startY + 88, 'text-anchor': 'middle', 'font-size': 11, fill: '#64748B', 'font-weight': 600 }, '历史数据缺失'));
+          missStart = -1;
+        }
+        const hrs = d.hours || [];
+        for (let h = 0; h < 24; h++) {
+          const v = hrs[h] || 0;
+          const level = v <= 0 ? 0 : Math.min(5, Math.ceil((v / maxV) * 5));
+          svg60.appendChild(el('rect', {
+            x, y: startY + h * (rowH + gapY), width: colW, height: rowH, rx: 1.5,
+            fill: palette[level]
+          }));
+        }
+      }
+      if (i % 10 === 0 || i === 59) {
+        svg60.appendChild(el('text', { x: x + colW / 2, y: startY + 24 * (rowH + gapY) + 14, 'text-anchor': 'middle', 'font-size': 11, fill: '#64748B' }, `${i === 59 ? 60 : i}天`));
+      }
+    });
+  }
+
+  // 6. Annual 3x4 Calendar Heatmap
+  const calWrap = document.getElementById('cal-3x4');
+  if (calWrap && Array.isArray(D.calendarMonths)) {
+    const palette = ['#F1F5F9', '#E0F2FE', '#BAE6FD', '#7DD3FC', '#38BDF8', '#0284C7'];
+    let maxV = 1;
+    D.calendarMonths.forEach(m => (m.days || []).forEach(v => { if (v > maxV) maxV = v; }));
+
+    D.calendarMonths.forEach(m => {
+      const box = document.createElement('div');
+      const title = document.createElement('div');
+      title.className = 'cal-month-title';
+      title.textContent = m.name;
+      box.appendChild(title);
+
+      const svg = el('svg', { viewBox: '0 0 196 138', width: '100%', height: 'auto' });
+      const wds = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+      wds.forEach((w, i) => {
+        svg.appendChild(el('text', { x: i * 28 + 11, y: 12, 'text-anchor': 'middle', 'font-size': 10, fill: '#94A3B8', 'font-weight': 600 }, w));
+      });
+      const startWd = m.startWd || 0;
+      (m.days || []).forEach((v, idx) => {
+        const pos = startWd + idx;
+        const col = pos % 7;
+        const row = Math.floor(pos / 7);
+        const x = col * 28 + 2;
+        const y = 20 + row * 20;
+        if (v < 0) {
+          svg.appendChild(el('rect', { x, y, width: 18, height: 15, rx: 3, fill: '#FFFFFF', stroke: '#CBD5E1', 'stroke-width': 1, 'stroke-dasharray': '2,2' }));
+        } else {
+          const level = v === 0 ? 0 : Math.min(5, Math.ceil((v / maxV) * 5));
+          svg.appendChild(el('rect', { x, y, width: 18, height: 15, rx: 3, fill: palette[level] }));
+        }
+      });
+      box.appendChild(svg);
+      calWrap.appendChild(box);
+    });
+  }
+})();
+</script>
+</body>
+</html>
