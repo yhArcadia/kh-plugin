@@ -2,157 +2,495 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-12-11 23:26:20
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-11 23:35:07
+ * @LastEditTime: 2026-12-12 20:12:22
  * @FilePath: /kh-plugin/resources/template/stats-relation.html
  * @Description: 
  * 
  * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
 -->
-
-
-<!doctype html>
+<!DOCTYPE html>
 <html lang="zh-CN">
-<meta charset="utf-8">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=1000" />
+<title>{{target}}</title>
 <style>{{@khFontCss}}</style>
 <style>
-    * {
-        box-sizing: border-box
-    }
-
-    body {
-        margin: 0;
-        width: 1000px;
-        color: #213f35;
-        background: #f4f7f4;
-        font: 18px KHUnified, sans-serif;
-        transform-origin: 0 0
-    }
-
-    main {
-        padding: 28px 30px 24px
-    }
-
-    header {
-        display: flex;
-        justify-content: space-between;
-        align-items: baseline
-    }
-
-    h1 {
-        font-size: 30px;
-        margin: 0
-    }
-
-    .meta {
-        color: #506a60;
-        font-size: 15px;
-        margin-top: 6px
-    }
-
-    .graph-wrap {
-        margin-top: 12px;
-        padding: 6px;
-        background: #fff;
-        border-radius: 18px;
-        box-shadow: 0 2px 10px rgba(33, 63, 53, .08)
-    }
-
-    .legend {
-        display: flex;
-        gap: 24px;
-        margin-top: 10px;
-        color: #506a60;
-        font-size: 14px
-    }
-
-    .dot {
-        display: inline-block;
-        width: 10px;
-        height: 10px;
-        margin-right: 6px;
-        border-radius: 50%; 
-        vertical-align: middle
-    }
-
-    .bar {
-        display: inline-block;
-        width: 26px;
-        height: 3px;
-        margin-right: 6px;
-        border-radius: 2px;
-        background: #4d8066;
-        vertical-align: middle
-    }
-
-    footer {
-        margin-top: 10px;
-        color: #7a9288;
-        font-size: 13px
-    }
-
-    .people {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 5px 26px;
-        margin: 10px 0 0;
-        padding: 12px 18px;
-        list-style: none;
-        background: #fff;
-        border-radius: 14px;
-        box-shadow: 0 2px 10px rgba(33, 63, 53, .06)
-    }
-
-    .people li {
-        width: calc(33.33% - 26px);
-        overflow: hidden;
-        color: #33574a;
-        font-size: 13px;
-        text-overflow: ellipsis;
-        white-space: nowrap
-    }
-
-    .people .idx {
-        display: inline-block;
-        min-width: 22px;
-        color: #2f7a5a;
-        font-weight: 500
-    }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    width: 1000px;
+    background: #eef2f7;
+    color: #1e293b;
+    font-family: KHUnified, "Noto Sans CJK SC", "Noto Color Emoji", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    padding: 24px 26px 22px;
+  }
+  .main-card {
+    background: #ffffff;
+    border-radius: 18px;
+    box-shadow: 0 8px 28px rgba(15, 23, 42, 0.06);
+    border: 1px solid #e2e8f0;
+    padding: 26px 28px 24px;
+  }
+  .header { display: flex; justify-content: space-between; align-items: flex-start; padding-bottom: 18px; border-bottom: 1px solid #edf2f7; margin-bottom: 18px; }
+  .brand-tag { font-size: 11px; font-weight: 700; letter-spacing: 1px; color: #64748b; margin-bottom: 4px; }
+  .title-row { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+  .title { font-size: 23px; font-weight: 800; color: #0f172a; letter-spacing: 0.2px; max-width: 430px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .badge-range { font-size: 12px; font-weight: 700; color: #2563eb; background: #eff6ff; border: 1px solid #bfdbfe; padding: 2px 10px; border-radius: 999px; white-space: nowrap; flex-shrink: 0; }
+  .subtitle { font-size: 13px; color: #64748b; }
+  .kpi-row { display: flex; gap: 10px; }
+  .kpi-pill { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 8px 14px; text-align: right; min-width: 86px; }
+  .kpi-label { font-size: 11px; color: #64748b; display: block; margin-bottom: 2px; }
+  .kpi-val { font-size: 18px; font-weight: 800; color: #0f172a; font-variant-numeric: tabular-nums; }
+  .kpi-val.c-blue { color: #3b82f6; }
+  .kpi-val.c-coral { color: #ef6c57; }
+  .graph-box { background: #fafcff; border: 1px solid #e8eef6; border-radius: 14px; padding: 12px 0 14px; margin-bottom: 18px; position: relative; }
+  #graph-svg { display: block; width: 890px; height: 610px; margin: 0 auto; }
+  .legend-bar {
+    display: flex; align-items: center; justify-content: center; gap: 10px; margin: 4px auto 0; width: fit-content;
+    background: #ffffff; border: 1px solid #e2e8f0; border-radius: 999px; padding: 5px 16px; font-size: 11.5px; color: #64748b;
+  }
+  .fallback-panel { display: none; padding: 36px 24px; text-align: center; }
+  .fallback-title { font-size: 15px; font-weight: 700; color: #334155; margin-bottom: 6px; }
+  .fallback-desc { font-size: 12.5px; color: #64748b; margin-bottom: 16px; }
+  .fallback-list { display: flex; justify-content: center; gap: 14px; flex-wrap: wrap; }
+  .fallback-user { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 16px; min-width: 180px; text-align: left; }
+  .bottom-grid { display: grid; grid-template-columns: 1.08fr 0.92fr; gap: 16px; }
+  .sub-card { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 14px; padding: 16px 18px; }
+  .sec-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+  .sec-title { font-size: 14.5px; font-weight: 800; color: #0f172a; padding-left: 10px; border-left: 3.5px solid #426f9d; line-height: 1.1; }
+  .sec-hint { font-size: 11px; color: #64748b; }
+  .cp-list { display: flex; flex-direction: column; gap: 11px; }
+  .cp-row { display: grid; grid-template-columns: 1fr 28px 18px 28px 1fr; align-items: center; gap: 6px; }
+  .cp-track { position: relative; height: 26px; background: #edf2f7; border-radius: 6px; overflow: hidden; display: flex; align-items: center; }
+  .cp-track.left { justify-content: flex-end; }
+  .cp-track.right { justify-content: flex-start; }
+  .cp-fill { height: 100%; border-radius: 6px; opacity: 0.28; position: absolute; top: 0; }
+  .cp-track.left .cp-fill { right: 0; }
+  .cp-track.right .cp-fill { left: 0; }
+  .cp-bar-accent { position: absolute; bottom: 0; height: 3.5px; border-radius: 2px; }
+  .cp-track.left .cp-bar-accent { right: 0; }
+  .cp-track.right .cp-bar-accent { left: 0; }
+  .cp-text { position: relative; z-index: 2; padding: 0 8px; font-size: 12px; font-weight: 600; color: #1e293b; display: flex; align-items: center; gap: 5px; white-space: nowrap; max-width: 100%; }
+  .cp-name { overflow: hidden; text-overflow: ellipsis; max-width: 96px; }
+  .cp-num { font-size: 11.5px; font-weight: 700; color: #475569; font-variant-numeric: tabular-nums; }
+  .cp-ava { width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; color: #ffffff; overflow: hidden; border: 2px solid #cbd5e1; flex-shrink: 0; }
+  .cp-ava img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .cp-mid { text-align: center; font-size: 12px; font-weight: 700; color: #94a3b8; }
+  .bf-legend { display: flex; justify-content: center; gap: 18px; font-size: 11px; font-weight: 700; margin-bottom: 10px; }
+  .bf-list { display: flex; flex-direction: column; gap: 8px; }
+  .bf-row { display: grid; grid-template-columns: 1fr 94px 1fr; align-items: center; gap: 8px; height: 22px; }
+  .bf-side { display: flex; align-items: center; gap: 6px; height: 100%; }
+  .bf-side.left { justify-content: flex-end; }
+  .bf-side.right { justify-content: flex-start; }
+  .bf-bar { height: 12px; border-radius: 3px; min-width: 4px; }
+  .bf-bar.out { background: #4f7df3; }
+  .bf-bar.in { background: #ef6c57; }
+  .bf-num { font-size: 11px; font-weight: 600; color: #64748b; font-variant-numeric: tabular-nums; }
+  .bf-mid { display: flex; align-items: center; justify-content: center; gap: 5px; font-size: 11.5px; font-weight: 600; color: #334155; overflow: hidden; }
+  .bf-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .bf-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .empty-tip { font-size: 12px; color: #94a3b8; text-align: center; padding: 18px 0; }
+  .footer { margin-top: 14px; display: flex; justify-content: space-between; font-size: 11.5px; color: #94a3b8; padding: 0 6px; }
 </style>
+</head>
+<body>
+  <div class="main-card">
+    <div class="header">
+      <div>
+        <div class="brand-tag">KH-PLUGIN · 群发言统计</div>
+        <div class="title-row">
+          <div class="title">{{target}}</div>
+          <span class="badge-range">{{rangeText}}</span>
+        </div>
+        <div class="subtitle">{{stats}}</div>
+      </div>
+      <div class="kpi-row">
+        <div class="kpi-pill"><span class="kpi-label">总互动</span><span class="kpi-val">{{total}}</span></div>
+        <div class="kpi-pill"><span class="kpi-label">@ 提及</span><span class="kpi-val c-blue">{{kinds ? kinds.at : 0}}</span></div>
+        <div class="kpi-pill"><span class="kpi-label">回复</span><span class="kpi-val c-coral">{{kinds ? kinds.reply : 0}}</span></div>
+        <div class="kpi-pill"><span class="kpi-label">参与人数</span><span class="kpi-val">{{people}}</span></div>
+      </div>
+    </div>
 
-<body style="{{scale}}">
-    <main>
-        <header>
-            <h1>{{target}}</h1>
-            <div class="meta">{{rangeText}}</div>
-        </header>
-        <div class="meta">{{stats}}</div>
-        <div class="graph-wrap">
-            <svg viewBox="0 0 {{width}} {{height}}" width="{{width}}" height="{{height}}"
-                xmlns="http://www.w3.org/2000/svg">
-                <defs>
-                    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6"
-                        orient="auto-start-reverse">
-                        <path d="M 0 0 L 10 5 L 0 10 z" fill="#4d8066"></path>
-                    </marker>
-                </defs>
-                {{each lines line}}<line x1="{{line.x1}}" y1="{{line.y1}}" x2="{{line.x2}}" y2="{{line.y2}}"
-                    stroke="#4d8066" stroke-width="{{line.width}}" stroke-opacity="{{line.opacity}}"
-                    marker-end="url(#arrow)"></line>{{/each}}
-                {{each nodes node}}<circle cx="{{node.x}}" cy="{{node.y}}" r="{{node.r}}" fill="#e8f3ed"
-                    stroke="#2f7a5a" stroke-width="2"></circle>{{/each}}
-                {{each nodes node}}<text x="{{node.x}}" y="{{node.y + 5}}" text-anchor="middle" font-size="13"
-                    font-weight="500" fill="#2f7a5a">{{node.index}}</text>{{/each}}
-            </svg>
+    <div class="graph-box">
+      <svg id="graph-svg" viewBox="0 0 890 610" xmlns="http://www.w3.org/2000/svg"></svg>
+      <div class="legend-bar" id="legend-bar">
+        <span>色 A</span>
+        <svg width="78" height="12" viewBox="0 0 78 12">
+          <defs>
+            <linearGradient id="lg-demo" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stop-color="#3b82f6" />
+              <stop offset="68%" stop-color="#3b82f6" />
+              <stop offset="100%" stop-color="#ef6c57" />
+            </linearGradient>
+          </defs>
+          <path d="M 2 1 L 76 4.8 L 76 7.2 L 2 11 Z" fill="url(#lg-demo)" opacity="0.82" />
+        </svg>
+        <span>色 B</span>
+        <span style="color:#cbd5e1;">|</span>
+        <span>端点色对应头像主题色 · 端越粗、占色越长 = 主动 @ 越频繁</span>
+      </div>
+      <div class="fallback-panel" id="fallback-panel">
+        <div class="fallback-title">当前时间范围内互动成员较少，已切换为简洁榜单</div>
+        <div class="fallback-desc">当参与互动成员达到 3 人及以上时，将自动生成环形关系网。</div>
+        <div class="fallback-list" id="fallback-list"></div>
+      </div>
+    </div>
+
+    <div class="bottom-grid">
+      <div class="sub-card">
+        <div class="sec-head">
+          <div class="sec-title">最强互关 CP</div>
+          <span class="sec-hint">左右柱长代表双方主动 @ 次数</span>
         </div>
-        <div class="legend">
-            <span><i class="dot" style="background:#2f7a5a"></i>节点越大 = 互动越多</span>
-            <span><i class="bar"></i>箭头 = @/回复方向，线越粗次数越多</span>
+        <div class="cp-list" id="board-mutual"></div>
+      </div>
+      <div class="sub-card">
+        <div class="sec-head">
+          <div class="sec-title">互动画像：主动 @ vs 被 @</div>
+          <span class="sec-hint">Top 8 活跃成员</span>
         </div>
-        <ol class="people">{{each nodes node}}<li><span class="idx">{{node.index}}</span>{{node.name}}</li>{{/each}}</ol>
-        {{if topLinks.length}}
-        <footer>最强互动：{{each topLinks item}}{{item.fromName}} → {{item.toName}} {{item.n}} 次{{if $index < topLinks.length - 1}} · {{/if}}{{/each}}</footer>
-        {{/if}}
-    </main>
+        <div class="bf-legend">
+          <span style="color:#4f7df3;">◀ 主动 @ (out)</span>
+          <span style="color:#ef6c57;">被 @ (in) ▶</span>
+        </div>
+        <div class="bf-list" id="board-butterfly"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <span>Created By trss-yunzai &amp; kh-plugin</span>
+    <span>数据来源：群聊 @ 及回复行为统计</span>
+  </div>
+
+  <!-- 安全数据桥接层：由 art-template 转义，防止特殊字符破坏内联 JS -->
+  <div id="data-bridge" style="display:none;">
+    <div id="db-nodes">
+      {{each nodes n}}
+      <i data-id="{{n.id}}" data-name="{{n.name}}" data-index="{{n.index}}" data-in="{{n.in}}" data-out="{{n.out}}" data-total="{{n.total}}" data-avatar="{{n.avatar || ''}}" data-color="{{n.accentColor || n.color || ''}}"></i>
+      {{/each}}
+    </div>
+    <div id="db-lines">
+      {{each lines l}}
+      <i data-from="{{l.from}}" data-to="{{l.to}}" data-n="{{l.n}}"></i>
+      {{/each}}
+    </div>
+    <div id="db-mutual">
+      {{each mutual m}}
+      <i data-a="{{m.a}}" data-b="{{m.b}}" data-aname="{{m.aName}}" data-bname="{{m.bName}}" data-na="{{m.nA}}" data-nb="{{m.nB}}" data-n="{{m.n}}"></i>
+      {{/each}}
+    </div>
+  </div>
+
+<script>
+(function () {
+  const DATA = {
+    nodes: Array.from(document.querySelectorAll("#db-nodes i")).map(el => ({
+      id: el.dataset.id, name: el.dataset.name, index: Number(el.dataset.index) || 0,
+      in: Number(el.dataset.in) || 0, out: Number(el.dataset.out) || 0, total: Number(el.dataset.total) || 0,
+      avatar: el.dataset.avatar || "", accentColor: el.dataset.color || ""
+    })),
+    lines: Array.from(document.querySelectorAll("#db-lines i")).map(el => ({
+      from: el.dataset.from, to: el.dataset.to, n: Number(el.dataset.n) || 0
+    })),
+    mutual: Array.from(document.querySelectorAll("#db-mutual i")).map(el => ({
+      a: el.dataset.a, b: el.dataset.b, aName: el.dataset.aname, bName: el.dataset.bname,
+      nA: Number(el.dataset.na) || 0, nB: Number(el.dataset.nb) || 0, n: Number(el.dataset.n) || 0
+    }))
+  };
+
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  const el = (tag, attrs = {}, text = null) => {
+    const node = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+    if (text !== null) node.textContent = text;
+    return node;
+  };
+  const splitGraphemes = (str) => (typeof Intl !== "undefined" && Intl.Segmenter)
+    ? Array.from(new Intl.Segmenter("zh", { granularity: "grapheme" }).segment(str), s => s.segment)
+    : Array.from(str);
+  const truncateName = (str, maxW = 10) => {
+    const chars = splitGraphemes(String(str || "").trim());
+    let w = 0, out = "";
+    for (const ch of chars) {
+      const cw = /[\u0000-\u00ff]/.test(ch) ? 1 : 2;
+      if (w + cw > maxW) return out + "…";
+      out += ch; w += cw;
+    }
+    return out || "?";
+  };
+  const firstGrapheme = (str) => splitGraphemes(String(str || "").trim())[0] || "?";
+
+  function hexToHsl(hex) {
+    let c = String(hex || "").replace("#", "");
+    if (c.length === 3) c = c.split("").map(x => x + x).join("");
+    if (c.length !== 6) return null;
+    const r = parseInt(c.slice(0, 2), 16) / 255, g = parseInt(c.slice(2, 4), 16) / 255, b = parseInt(c.slice(4, 6), 16) / 255;
+    const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min, l = (max + min) / 2;
+    const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+    let h = 0;
+    if (d !== 0) {
+      if (max === r) h = ((g - b) / d) % 6; else if (max === g) h = (b - r) / d + 2; else h = (r - g) / d + 4;
+      h = (h * 60 + 360) % 360;
+    }
+    return { h, s, l };
+  }
+  function hslToHex(h, s, l) {
+    const c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs((h / 60) % 2 - 1)), m = l - c / 2;
+    let r = 0, g = 0, b = 0;
+    if (h < 60) [r, g, b] = [c, x, 0]; else if (h < 120) [r, g, b] = [x, c, 0];
+    else if (h < 180) [r, g, b] = [0, c, x]; else if (h < 240) [r, g, b] = [0, x, c];
+    else if (h < 300) [r, g, b] = [x, 0, c]; else [r, g, b] = [c, 0, x];
+    const toHex = v => Math.max(0, Math.min(255, Math.round((v + m) * 255))).toString(16).padStart(2, "0");
+    return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+  }
+  const hueDist = (a, b) => { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; };
+  const MORANDI_HUES = [210, 345, 152, 32, 265, 188, 12, 95, 295, 48, 170, 232];
+
+  const rawNodes = DATA.nodes, rawLines = DATA.lines;
+  const pairMap = new Map();
+  rawLines.forEach(l => {
+    const u = String(l.from), v = String(l.to);
+    if (u === v) return;
+    const key = u < v ? `${u}|${v}` : `${v}|${u}`;
+    if (!pairMap.has(key)) pairMap.set(key, { a: u < v ? u : v, b: u < v ? v : u, nA: 0, nB: 0 });
+    const p = pairMap.get(key);
+    if (u === p.a) p.nA += l.n; else p.nB += l.n;
+  });
+  const pairs = Array.from(pairMap.values()).filter(p => p.nA + p.nB > 0);
+
+  const adj = new Map();
+  pairs.forEach(p => {
+    const w = p.nA + p.nB;
+    if (!adj.has(p.a)) adj.set(p.a, []); if (!adj.has(p.b)) adj.set(p.b, []);
+    adj.get(p.a).push({ id: p.b, w }); adj.get(p.b).push({ id: p.a, w });
+  });
+
+  const colorMap = new Map();
+  rawNodes.forEach((n, idx) => {
+    const id = String(n.id);
+    const parsed = hexToHsl(n.accentColor);
+    let baseH = parsed ? parsed.h : MORANDI_HUES[Math.abs(Number(n.id) || idx) % MORANDI_HUES.length];
+    const baseS = parsed ? Math.min(0.62, Math.max(0.36, parsed.s)) : 0.48;
+    const baseL = parsed ? Math.min(0.48, Math.max(0.34, parsed.l)) : 0.44;
+    const coloredNeighbors = (adj.get(id) || []).filter(nb => colorMap.has(nb.id));
+    if (coloredNeighbors.some(nb => hueDist(baseH, colorMap.get(nb.id).h) < 42)) {
+      let bestH = baseH, bestScore = -1;
+      for (let cand = 0; cand < 360; cand += 15) {
+        let minW = Infinity;
+        for (const nb of coloredNeighbors) {
+          const s = hueDist(cand, colorMap.get(nb.id).h) / (1 + Math.log2(1 + nb.w / 20));
+          if (s < minW) minW = s;
+        }
+        if (minW > bestScore) { bestScore = minW; bestH = cand; }
+      }
+      baseH = bestH;
+    }
+    colorMap.set(id, { hex: hslToHex(baseH, baseS, baseL), h: baseH });
+  });
+
+  const nodeInfoMap = new Map(rawNodes.map(n => [String(n.id), { ...n, color: colorMap.get(String(n.id)).hex }]));
+
+  const cpBox = document.getElementById("board-mutual");
+  const mutualList = DATA.mutual.slice(0, 5);
+  if (!mutualList.length) {
+    cpBox.innerHTML = `<div class="empty-tip">暂无互关记录</div>`;
+  } else {
+    const maxSide = Math.max(...mutualList.flatMap(m => [m.nA, m.nB]), 1);
+    cpBox.innerHTML = mutualList.map(m => {
+      const aInfo = nodeInfoMap.get(String(m.a)) || { color: "#4f7df3", avatar: "" };
+      const bInfo = nodeInfoMap.get(String(m.b)) || { color: "#ef6c57", avatar: "" };
+      const wA = m.nA > 0 ? Math.max(8, Math.round((m.nA / maxSide) * 100)) : 0;
+      const wB = m.nB > 0 ? Math.max(8, Math.round((m.nB / maxSide) * 100)) : 0;
+      const avaHtml = (info, name) => info.avatar
+        ? `<div class="cp-ava" style="border-color:${info.color};background:${info.color}"><img src="${info.avatar}" onerror="this.style.display='none'"/></div>`
+        : `<div class="cp-ava" style="border-color:${info.color};background:${info.color}">${firstGrapheme(name)}</div>`;
+      return `
+        <div class="cp-row">
+          <div class="cp-track left">
+            <div class="cp-fill" style="width:${wA}%;background:${aInfo.color};"></div>
+            <div class="cp-bar-accent" style="width:${wA}%;background:${aInfo.color};"></div>
+            <div class="cp-text"><span class="cp-num">${m.nA}</span><span class="cp-name">${truncateName(m.aName, 10)}</span></div>
+          </div>
+          ${avaHtml(aInfo, m.aName)}<div class="cp-mid">⇄</div>${avaHtml(bInfo, m.bName)}
+          <div class="cp-track right">
+            <div class="cp-fill" style="width:${wB}%;background:${bInfo.color};"></div>
+            <div class="cp-bar-accent" style="width:${wB}%;background:${bInfo.color};"></div>
+            <div class="cp-text"><span class="cp-name">${truncateName(m.bName, 10)}</span><span class="cp-num">${m.nB}</span></div>
+          </div>
+        </div>`;
+    }).join("");
+  }
+
+  const bfBox = document.getElementById("board-butterfly");
+  const top8 = rawNodes.slice(0, 8);
+  if (!top8.length) {
+    bfBox.innerHTML = `<div class="empty-tip">暂无互动数据</div>`;
+  } else {
+    const maxIO = Math.max(...top8.flatMap(n => [n.in, n.out]), 1);
+    bfBox.innerHTML = top8.map(n => {
+      const col = colorMap.get(String(n.id)).hex;
+      return `
+        <div class="bf-row">
+          <div class="bf-side left"><span class="bf-num">${n.out}</span><div class="bf-bar out" style="width:${Math.max(4, Math.round((n.out / maxIO) * 100))}%;"></div></div>
+          <div class="bf-mid"><span class="bf-dot" style="background:${col};"></span><span class="bf-name">${truncateName(n.name, 8)}</span></div>
+          <div class="bf-side right"><div class="bf-bar in" style="width:${Math.max(4, Math.round((n.in / maxIO) * 100))}%;"></div><span class="bf-num">${n.in}</span></div>
+        </div>`;
+    }).join("");
+  }
+
+  const svg = document.getElementById("graph-svg");
+  if (rawNodes.length < 3 || pairs.length === 0) {
+    svg.style.display = "none";
+    document.getElementById("legend-bar").style.display = "none";
+    document.getElementById("fallback-panel").style.display = "block";
+    document.getElementById("fallback-list").innerHTML = rawNodes.map(n => `
+      <div class="fallback-user">
+        <div style="font-weight:700;color:#0f172a;margin-bottom:4px;">${n.name}</div>
+        <div style="font-size:12px;color:#64748b;">总互动 ${n.total}（被@ ${n.in} · 主动@ ${n.out}）</div>
+      </div>`).join("") || `<div class="empty-tip">暂无互动记录</div>`;
+    return;
+  }
+
+  const W = 890, H = 610, cx = W / 2, cy = H / 2, N = rawNodes.length, R = N > 28 ? 226 : 215;
+  const orderedNodes = [], step = Math.max(2, Math.floor(N / 5)), usedIdx = new Set();
+  let cur = 0;
+  for (let i = 0; i < N; i++) {
+    while (usedIdx.has(cur)) cur = (cur + 1) % N;
+    usedIdx.add(cur); orderedNodes[cur] = rawNodes[i]; cur = (cur + step) % N;
+  }
+
+  const maxDir = Math.max(...pairs.flatMap(p => [p.nA, p.nB]), 1);
+  const minW = 1.5, maxW = N > 28 ? 8.5 : 11.5;
+  const mapWidth = (val) => val <= 0 ? minW : (minW + (maxW - minW) * Math.sqrt(val / maxDir));
+  const nodeLoad = new Map();
+  pairs.forEach(p => {
+    p.wA = mapWidth(p.nA); p.wB = mapWidth(p.nB);
+    nodeLoad.set(p.a, (nodeLoad.get(p.a) || 0) + p.wA + 1.5);
+    nodeLoad.set(p.b, (nodeLoad.get(p.b) || 0) + p.wB + 1.5);
+  });
+
+  const weights = orderedNodes.map(n => 1 + Math.min(0.45, (nodeLoad.get(String(n.id)) || 0) / 110));
+  const totalWeight = weights.reduce((a, b) => a + b, 0);
+  const maxTotal = Math.max(...rawNodes.map(n => n.total || 1), 1);
+  const minR = N > 28 ? 12 : 16, maxR = N > 28 ? 20 : 25;
+
+  const nodeMap = new Map();
+  let accAngle = -Math.PI / 2;
+  orderedNodes.forEach((n, idx) => {
+    const id = String(n.id), span = (weights[idx] / totalWeight) * Math.PI * 2;
+    const angle = accAngle + span / 2; accAngle += span;
+    const r = minR + (maxR - minR) * Math.sqrt((n.total || 1) / maxTotal);
+    const load = nodeLoad.get(id) || 0;
+    const rSlot = r + 3 + Math.min(10, load * 0.08);
+    const slotArc = Math.min(Math.PI * 0.96, Math.PI * 0.65 + Math.min(0.30, load / 240) * Math.PI);
+    nodeMap.set(id, { ...n, id, x: cx + R * Math.cos(angle), y: cy + R * Math.sin(angle), r, rSlot, slotArc, angle, color: colorMap.get(id).hex });
+  });
+
+  const incident = new Map();
+  pairs.forEach((p, idx) => {
+    if (!nodeMap.has(p.a) || !nodeMap.has(p.b)) return;
+    if (!incident.has(p.a)) incident.set(p.a, []); if (!incident.has(p.b)) incident.set(p.b, []);
+    incident.get(p.a).push({ pairIdx: idx, other: p.b, w: p.wA, isA: true });
+    incident.get(p.b).push({ pairIdx: idx, other: p.a, w: p.wB, isA: false });
+  });
+
+  const portCoords = new Map();
+  nodeMap.forEach((u, uid) => {
+    const list = incident.get(uid) || [];
+    if (!list.length) return;
+    list.sort((e1, e2) => {
+      const a1 = (nodeMap.get(e1.other).angle - u.angle + Math.PI * 2) % (Math.PI * 2);
+      const a2 = (nodeMap.get(e2.other).angle - u.angle + Math.PI * 2) % (Math.PI * 2);
+      return a2 - a1;
+    });
+    const gap = 1.5, rawSpan = list.reduce((s, e) => s + e.w, 0) + gap * (list.length - 1);
+    const scale = rawSpan > (u.rSlot * u.slotArc) ? ((u.rSlot * u.slotArc) / rawSpan) : 1;
+    let curAng = (u.angle + Math.PI) - ((rawSpan * scale) / u.rSlot) / 2;
+    list.forEach(e => {
+      const endW = e.w * scale, angSpan = endW / u.rSlot, midAng = curAng + angSpan / 2;
+      curAng += angSpan + (gap * scale) / u.rSlot;
+      portCoords.set(`${e.pairIdx}-${e.isA}`, { x: u.x + Math.cos(midAng) * u.rSlot, y: u.y + Math.sin(midAng) * u.rSlot, endW, bodyW: e.w, scale });
+    });
+  });
+
+  const defs = el("defs"); svg.appendChild(defs);
+  svg.appendChild(el("circle", { cx, cy, r: R, fill: "none", stroke: "#e2e8f0", "stroke-width": 1.2, "stroke-dasharray": "3 5" }));
+
+  const edgeLayer = el("g"); svg.appendChild(edgeLayer);
+  pairs.map((p, idx) => ({ ...p, idx, avgW: (p.wA + p.wB) / 2 })).sort((a, b) => b.avgW - a.avgW).forEach((p) => {
+    const pA = portCoords.get(`${p.idx}-true`), pB = portCoords.get(`${p.idx}-false`);
+    const u = nodeMap.get(p.a), v = nodeMap.get(p.b);
+    if (!pA || !pB || !u || !v) return;
+
+    const mx = (pA.x + pB.x) / 2, my = (pA.y + pB.y) / 2;
+    const cpx = mx + (cx - mx) * 0.62, cpy = my + (cy - my) * 0.62;
+    const STEPS = 24, leftPts = [], rightPts = [];
+    for (let i = 0; i <= STEPS; i++) {
+      const t = i / STEPS, mt = 1 - t;
+      const x = mt * mt * pA.x + 2 * mt * t * cpx + t * t * pB.x;
+      const y = mt * mt * pA.y + 2 * mt * t * cpy + t * t * pB.y;
+      const tx = 2 * mt * (cpx - pA.x) + 2 * t * (pB.x - cpx), ty = 2 * mt * (cpy - pA.y) + 2 * t * (pB.y - cpy);
+      const len = Math.hypot(tx, ty) || 1, nx = -ty / len, ny = tx / len;
+      let w = pA.bodyW * mt + pB.bodyW * t;
+      if (t < 0.12 && pA.scale < 1) { const k = t / 0.12; w = pA.endW * (1 - k) + w * k; }
+      else if (t > 0.88 && pB.scale < 1) { const k = (1 - t) / 0.12; w = pB.endW * (1 - k) + w * k; }
+      const hw = w / 2;
+      leftPts.push(`${(x + nx * hw).toFixed(1)},${(y + ny * hw).toFixed(1)}`);
+      rightPts.push(`${(x - nx * hw).toFixed(1)},${(y - ny * hw).toFixed(1)}`);
+    }
+
+    const ratioA = p.nA / (p.nA + p.nB);
+    const stopA = Math.max(12, Math.min(82, Math.round(ratioA * 100 - 10)));
+    const stopB = Math.max(stopA + 16, Math.min(92, Math.round(ratioA * 100 + 14)));
+    const gradId = `rg-${p.idx}`;
+    const grad = el("linearGradient", { id: gradId, gradientUnits: "userSpaceOnUse", x1: pA.x, y1: pA.y, x2: pB.x, y2: pB.y });
+    grad.appendChild(el("stop", { offset: "0%", "stop-color": u.color }));
+    grad.appendChild(el("stop", { offset: `${stopA}%`, "stop-color": u.color }));
+    grad.appendChild(el("stop", { offset: `${stopB}%`, "stop-color": v.color }));
+    grad.appendChild(el("stop", { offset: "100%", "stop-color": v.color }));
+    defs.appendChild(grad);
+
+    const isThin = p.avgW < 4.2;
+    edgeLayer.appendChild(el("path", {
+      d: `M ${leftPts[0]} L ${leftPts.slice(1).join(" L ")} L ${rightPts.reverse().join(" L ")} Z`,
+      fill: `url(#${gradId})`, "fill-opacity": isThin ? "0.84" : (p.avgW > 7 ? "0.46" : "0.62"),
+      stroke: isThin ? "#ffffff" : "none", "stroke-width": isThin ? "0.9" : "0", "stroke-linejoin": "round"
+    }));
+  });
+
+  const nodeLayer = el("g"); svg.appendChild(nodeLayer);
+  const useRadialText = N > 28;
+  nodeMap.forEach((n) => {
+    const g = el("g");
+    g.appendChild(el("circle", { cx: n.x, cy: n.y, r: n.r + 2.5, fill: "#ffffff" }));
+    g.appendChild(el("circle", { cx: n.x, cy: n.y, r: n.r, fill: n.color, stroke: n.color, "stroke-width": 2.6 }));
+    g.appendChild(el("text", { x: n.x, y: n.y + n.r * 0.35, "text-anchor": "middle", fill: "#ffffff", "font-size": Math.max(10, Math.round(n.r * 0.78)), "font-weight": "700" }, firstGrapheme(n.name)));
+
+    if (n.avatar) {
+      const clipId = `clip-${n.id}`, cp = el("clipPath", { id: clipId });
+      cp.appendChild(el("circle", { cx: n.x, cy: n.y, r: n.r - 1 })); defs.appendChild(cp);
+      const img = el("image", { href: n.avatar, x: n.x - n.r, y: n.y - n.r, width: n.r * 2, height: n.r * 2, "clip-path": `url(#${clipId})`, preserveAspectRatio: "xMidYMid slice" });
+      img.addEventListener("error", () => { img.style.display = "none"; });
+      g.appendChild(img);
+      g.appendChild(el("circle", { cx: n.x, cy: n.y, r: n.r, fill: "none", stroke: n.color, "stroke-width": 2.6 }));
+    }
+
+    const cos = Math.cos(n.angle), sin = Math.sin(n.angle), pad = n.r + 10;
+    const lx = n.x + cos * pad, ly = n.y + sin * pad;
+    if (useRadialText) {
+      const deg = (n.angle * 180) / Math.PI, flip = cos < 0;
+      g.appendChild(el("text", { x: lx.toFixed(1), y: ly.toFixed(1), "text-anchor": flip ? "end" : "start", "dominant-baseline": "central", transform: `rotate(${(flip ? deg + 180 : deg).toFixed(1)} ${lx.toFixed(1)} ${ly.toFixed(1)})`, fill: "#334155", "font-size": "11", "font-weight": "600" }, truncateName(n.name, 9)));
+    } else {
+      const anchor = cos > 0.25 ? "start" : cos < -0.25 ? "end" : "middle";
+      const dy = sin < -0.75 ? -3 : sin > 0.75 ? 11 : 4;
+      g.appendChild(el("text", { x: lx.toFixed(1), y: (ly + dy).toFixed(1), "text-anchor": anchor, fill: n.index <= 3 ? "#0f172a" : "#334155", "font-size": "12.5", "font-weight": n.index <= 3 ? "700" : "600" }, truncateName(n.name, 10)));
+    }
+    nodeLayer.appendChild(g);
+  });
+})();
+</script>
 </body>
-
 </html>
