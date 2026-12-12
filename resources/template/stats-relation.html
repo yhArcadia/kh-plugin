@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-12-11 23:26:20
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-12 23:39:03
+ * @LastEditTime: 2026-12-13 00:42:54
  * @FilePath: /kh-plugin/resources/template/stats-relation.html
  * @Description: 
  * 
@@ -124,7 +124,6 @@
         <div class="brand-tag">KH-PLUGIN · 群发言统计</div>
         <div class="title-row">
           <div class="title">{{target}}</div>
-          <span class="badge-range">{{rangeText}}</span>
         </div>
         <div class="subtitle">{{stats}}</div>
       </div>
@@ -318,35 +317,41 @@
 
   const nodeInfoMap = new Map(rawNodes.map(n => [String(n.id), { ...n, color: colorMap.get(String(n.id)).hex }]));
 
-  const focusNode = rawNodes.find(n => n.focus);
+  const focusNodes = rawNodes.filter(n => n.focus);
+  const focusCount = focusNodes.length;
+  const focusIdSet = new Set(focusNodes.map(n => String(n.id)));
+  const isFocusId = id => focusIdSet.has(String(id));
   const edgeCount = (fromId, toId) => {
     const line = DATA.lines.find(item => String(item.from) === String(fromId) && String(item.to) === String(toId));
     return line ? line.n : 0;
   };
-  if (focusNode) {
+  if (focusCount) {
+    const single = focusCount === 1;
     const cpTitle = document.getElementById("cp-title");
-    if (cpTitle) cpTitle.textContent = "我和 TA 们最互关";
+    if (cpTitle) cpTitle.textContent = single ? "我和 TA 们最互关" : "目标们的互关";
     const kpiTotal = document.getElementById("kpi-label-total");
-    if (kpiTotal) kpiTotal.textContent = "我的互动";
+    if (kpiTotal) kpiTotal.textContent = single ? "我的互动" : "目标互动";
     const kpiPeople = document.getElementById("kpi-label-people");
     if (kpiPeople) kpiPeople.textContent = "图内成员";
     const bfHint = document.getElementById("bf-hint");
     if (bfHint) bfHint.textContent = "按互动对象（含回复）";
     const bfTitle = document.getElementById("bf-title");
-    if (bfTitle) bfTitle.textContent = "我的 @ 分布";
+    if (bfTitle) bfTitle.textContent = single ? "我的 @ 分布" : "目标 @ 分布";
     const bfLegend = document.querySelector(".bf-legend");
     if (bfLegend) bfLegend.style.display = "none";
   }
 
   const cpBox = document.getElementById("board-mutual");
-  const focusIdStr = focusNode ? String(focusNode.id) : null;
-  const mutualList = (focusNode
-    ? DATA.mutual.filter(m => String(m.a) === focusIdStr || String(m.b) === focusIdStr)
-      .map(m => String(m.a) === focusIdStr ? m : {
-        a: m.b, b: m.a, aName: m.bName, bName: m.aName,
-        aAvatar: m.bAvatar, bAvatar: m.aAvatar, aColor: m.bColor, bColor: m.aColor,
-        nA: m.nB, nB: m.nA, n: m.n
-      })
+  const focusFirst = m => {
+    if (isFocusId(m.a) || !isFocusId(m.b)) return m;
+    return {
+      a: m.b, b: m.a, aName: m.bName, bName: m.aName,
+      aAvatar: m.bAvatar, bAvatar: m.aAvatar, aColor: m.bColor, bColor: m.aColor,
+      nA: m.nB, nB: m.nA, n: m.n
+    };
+  };
+  const mutualList = (focusCount
+    ? DATA.mutual.filter(m => isFocusId(m.a) || isFocusId(m.b)).map(focusFirst)
     : DATA.mutual).slice(0, 8);
   if (!mutualList.length) {
     cpBox.innerHTML = `<div class="empty-tip">暂无互关记录</div>`;
@@ -380,7 +385,7 @@
   }
 
   const bfBox = document.getElementById("board-butterfly");
-  if (focusNode) {
+  if (focusCount) {
     const buildPie = (items, total, emptyLabel) => {
       if (!total) return `<div class="empty-tip">${emptyLabel}</div>`;
       const sorted = items.filter(item => item.n > 0).sort((a, b) => b.n - a.n || String(a.id).localeCompare(String(b.id)));
@@ -404,15 +409,20 @@
       return `<div class="pie" style="background:conic-gradient(${stops});"><div class="pie-hole">${total.toLocaleString()}</div></div>
         <div class="pie-legend">${legend}</div>`;
     };
-    const outgoing = rawNodes.filter(n => n !== focusNode).map(n => ({
-      id: n.id, name: n.name, color: colorMap.get(String(n.id)).hex, n: edgeCount(focusNode.id, n.id)
+    const others = rawNodes.filter(n => !n.focus);
+    const outgoing = others.map(n => ({
+      id: n.id, name: n.name, color: colorMap.get(String(n.id)).hex,
+      n: focusNodes.reduce((sum, f) => sum + edgeCount(f.id, n.id), 0)
     }));
-    const incoming = rawNodes.filter(n => n !== focusNode).map(n => ({
-      id: n.id, name: n.name, color: colorMap.get(String(n.id)).hex, n: edgeCount(n.id, focusNode.id)
+    const incoming = others.map(n => ({
+      id: n.id, name: n.name, color: colorMap.get(String(n.id)).hex,
+      n: focusNodes.reduce((sum, f) => sum + edgeCount(n.id, f.id), 0)
     }));
+    const outTitle = focusCount === 1 ? "我发出的 @" : "目标们发出";
+    const inTitle = focusCount === 1 ? "我收到的 @" : "目标们收到";
     bfBox.innerHTML = `<div class="pie-grid">
-      <div class="pie-block"><div class="pie-title">我发出的 @</div>${buildPie(outgoing, outgoing.reduce((sum, item) => sum + item.n, 0), "暂无发出记录")}</div>
-      <div class="pie-block"><div class="pie-title">我收到的 @</div>${buildPie(incoming, incoming.reduce((sum, item) => sum + item.n, 0), "暂无收到记录")}</div>
+      <div class="pie-block"><div class="pie-title">${outTitle}</div>${buildPie(outgoing, outgoing.reduce((sum, item) => sum + item.n, 0), "暂无发出记录")}</div>
+      <div class="pie-block"><div class="pie-title">${inTitle}</div>${buildPie(incoming, incoming.reduce((sum, item) => sum + item.n, 0), "暂无收到记录")}</div>
     </div>`;
   } else {
     const bfRows = rawNodes.slice(0, 8).map(n => ({ n, out: n.out, in: n.in }));
@@ -468,16 +478,22 @@
   const [minR, maxR] = N <= 10 ? [26, 40] : N <= 24 ? [18, 28] : N <= 35 ? [14, 22] : [11, 17];
   const rSafe = R - maxR - 8;
 
-  // 个人关系网：目标成员固定在大圆左侧（9 点钟方向），其余成员均匀分布在剩余圆弧
+  // 个人关系网：目标成员均匀分布在圆环上，其余成员填进相邻目标之间的圆弧
   let placement;
-  if (focusNode) {
-    const others = rawNodes.filter(n => n !== focusNode);
-    const gap = 0.3, start = Math.PI + gap, span = Math.PI * 2 - gap * 2;
-    const ordered = [focusNode, ...others];
-    placement = ordered.map((n, idx) => ({
-      n, idx,
-      angle: idx === 0 ? Math.PI : start + span * ((idx - 0.5) / Math.max(1, others.length))
-    }));
+  if (focusCount) {
+    const others = rawNodes.filter(n => !n.focus);
+    const M = focusCount, base = Math.PI, step = (Math.PI * 2) / M;
+    const counts = Array.from({ length: M }, (_, k) => Math.floor(others.length / M) + (k < others.length % M ? 1 : 0));
+    const ordered = [];
+    let cursor = 0;
+    for (let k = 0; k < M; k++) {
+      const gapStart = base + k * step, gapEnd = base + (k + 1) * step;
+      ordered.push({ n: focusNodes[k], angle: gapStart });
+      for (let j = 1; j <= counts[k]; j++) {
+        ordered.push({ n: others[cursor++], angle: gapStart + (gapEnd - gapStart) * (j / (counts[k] + 1)) });
+      }
+    }
+    placement = ordered.map((item, idx) => ({ n: item.n, idx, angle: item.angle }));
   } else {
     const step = Math.max(2, Math.floor(N / 5)), usedIdx = new Set(), orderedNodes = [];
     let cur = 0;

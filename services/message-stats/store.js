@@ -188,7 +188,8 @@ export function openStore(DatabaseSync, filename) {
       AND message_seq IS NOT NULL`);
     const sampleGapMsg = db.prepare(`SELECT message_seq FROM messages WHERE group_id=? AND occurred_at>=? AND occurred_at<?
       AND message_seq IS NOT NULL ORDER BY occurred_at ASC LIMIT 1 OFFSET ?`);
-    const mentionEdgeRows = db.prepare(`SELECT user_id, target_id, kind, SUM(n) AS n FROM message_mentions
+    const mentionEdgeRows = db.prepare(`SELECT user_id, target_id, kind, SUM(n) AS n,
+      MIN(occurred_at) AS min_at, MAX(occurred_at) AS max_at FROM message_mentions
       WHERE group_id=? AND occurred_at>=? AND occurred_at<? AND target_id>0 AND kind IN ('at','reply')
       GROUP BY user_id, target_id, kind`);
     const memberNameRows = db.prepare(`SELECT m.user_id,

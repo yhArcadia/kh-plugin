@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-12-11 23:26:20
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-12 23:39:28
+ * @LastEditTime: 2026-12-13 00:43:19
  * @FilePath: /kh-plugin/services/message-stats/relations.js
  * @Description: 
  * 
@@ -11,28 +11,44 @@
 
 import { dateRange } from './query.js';
 
-const DAY = 86400;
+const RELATION_MAX_MEMBERS = 50;
 const RANGE_ARGS = /^(\d+天|本月|上月|一年|全部)$/;
+const GROUP_GRAPH_CMD = /^#?群关系(?:网|图)/;
+const PERSONAL_GRAPH_CMD = /^#?(?:关系网|关系图)/;
 
-// 解析 #kh关系 / #kh关系图 的参数：图、我、时间范围
-export function parseRelationArgs(msg, now = Math.floor(Date.now() / 1000)) {
+// 解析 #关系图/网 与 #群关系图/网 的参数：模式、时间范围、图中人数
+export function parseRelationGraphArgs(msg, now = Math.floor(Date.now() / 1000)) {
   const source = String(msg ?? '').trim();
-  const graph = /^#?kh关系图/i.test(source);
-  const args = source.replace(/^#?kh关系图?/i, '').trim().split(/\s+/).filter(Boolean);
-  let mine = false;
+  const mode = GROUP_GRAPH_CMD.test(source) ? 'group' : PERSONAL_GRAPH_CMD.test(source) ? 'focus' : null;
+  if (!mode) throw new Error('用法：#关系图 [@成员] [7天/30天/全部] [人数]  或  #群关系图 [7天/30天/全部] [人数]');
+  const rest = source.replace(mode === 'group' ? GROUP_GRAPH_CMD : PERSONAL_GRAPH_CMD, '')
+    .replace(/\[CQ:[^\]]*\]/g, ' ')
+    .trim();
+  let range = '全部';
   let members = null;
-  let range = '30天';
-  for (const arg of args) {
-    if (arg === '我') mine = true;
-    else if (RANGE_ARGS.test(arg)) range = arg;
+  for (const arg of rest.split(/\s+/).filter(Boolean)) {
+    if (RANGE_ARGS.test(arg)) range = arg;
     else if (/^\d+$/.test(arg)) {
       const value = Number(arg);
-      if (value < 3 || value > 60) throw new Error('关系网人数须在 3 到 60 之间');
+      if (value < 3 || value > RELATION_MAX_MEMBERS) {
+        throw new Error('关系网人数须在 3 到 ' + RELATION_MAX_MEMBERS + ' 之间');
+      }
       members = value;
-    } else throw new Error('用法：#kh关系[图] [我] [7天/30天/90天/一年/全部] [人数 3-60]');
+    } else throw new Error('用法：#关系图 [@成员] [7天/30天/全部] [人数]  或  #群关系图 [7天/30天/全部] [人数]');
   }
   const [start, end] = range === '全部' ? [0, now + 1] : dateRange(range, now);
-  return { graph, mine, members, range: range === '全部' ? '全部记录' : range, start, end };
+  return { mode, range: range === '全部' ? '全部数据' : range, members, start, end };
+}
+
+function timeRangeOf(rows) {
+  let dataFrom = 0, dataTo = 0;
+  for (const row of rows) {
+    const start = Number(row.min_at ?? row.occurred_at) || 0;
+    const end = Number(row.max_at ?? row.occurred_at) || 0;
+    if (start && (!dataFrom || start < dataFrom)) dataFrom = start;
+    if (end > dataTo) dataTo = end;
+  }
+  return { dataFrom, dataTo };
 }
 
 function nameOf(names, id) {
@@ -146,8 +162,9 @@ export function formatRelationBoard(board, { mine = null, range = '30天' } = {}
 export function buildRelationGraph(store, gid, start, end, { limit = 30 } = {}) {
   const board = buildRelationBoard(store, gid, start, end, { limit: 999 });
   const names = store.memberNames(gid) || new Map();
+  const rows = store.mentionEdges(gid, start, end) || [];
   const directed = new Map();
-  for (const row of store.mentionEdges(gid, start, end) || []) {
+  for (const row of rows) {
     const from = Number(row.user_id), to = Number(row.target_id), n = Number(row.n) || 0;
     if (!Number.isSafeInteger(from) || !Number.isSafeInteger(to) || from === to || n <= 0) continue;
     const key = from + '>' + to;
@@ -175,13 +192,15 @@ export function buildRelationGraph(store, gid, start, end, { limit = 30 } = {}) 
     return { from, to, n };
   }).filter(line => ids.has(line.from) && ids.has(line.to))
     .sort((a, b) => b.n - a.n || a.from - b.from || a.to - b.to);
+  const range = timeRangeOf(rows.filter(row => ids.has(Number(row.user_id)) && ids.has(Number(row.target_id))));
   return {
     total: board.total,
     people: board.people,
     kinds: board.kinds,
     nodes,
     lines,
-    mutual: board.mutual.slice(0, 8)
+    mutual: board.mutual.slice(0, 8),
+    ...range
   };
 }
 
@@ -198,10 +217,13 @@ export function withMutualAvatars(mutual, avatars) {
     };
   });
 }
-// 个人关系网：目标成员固定在圆环左侧，外圈取与 TA 互动最多的前 N 人，并保留这些人之间的关联。
-export function buildFocusGraph(store, gid, start, end, { focus, limit = 15 } = {}) {
-  const focusId = Number(focus);
-  if (!Number.isSafeInteger(focusId) || focusId <= 0) throw new Error('目标成员无效');
+// 个人关系网：一个或多个目标成员均匀分布在圆环上，外圈取与目标互动最多的前 N 人，
+// 并保留选中成员之间的全部关联。
+export function buildFocusGraph(store, gid, start, end, { focus, focuses, limit = 15 } = {}) {
+  const requested = Array.isArray(focuses) ? focuses : [focus];
+  const focusIds = [...new Set(requested.map(Number).filter(id => Number.isSafeInteger(id) && id > 0))];
+  if (!focusIds.length) throw new Error('目标成员无效');
+  const focusSet = new Set(focusIds);
   const names = store.memberNames(gid) || new Map();
   const rows = store.mentionEdges(gid, start, end) || [];
   const directed = new Map();
@@ -214,15 +236,15 @@ export function buildFocusGraph(store, gid, start, end, { focus, limit = 15 } = 
   const focusScore = new Map();
   for (const [key, n] of directed) {
     const [from, to] = key.split('>').map(Number);
-    if (from === focusId) focusScore.set(to, (focusScore.get(to) || 0) + n);
-    if (to === focusId) focusScore.set(from, (focusScore.get(from) || 0) + n);
+    if (focusSet.has(from) && !focusSet.has(to)) focusScore.set(to, (focusScore.get(to) || 0) + n);
+    if (focusSet.has(to) && !focusSet.has(from)) focusScore.set(from, (focusScore.get(from) || 0) + n);
   }
   const related = [...focusScore.entries()]
-    .filter(([id]) => id !== focusId)
+    .filter(([id]) => !focusSet.has(id))
     .sort((a, b) => b[1] - a[1] || a[0] - b[0])
-    .slice(0, Math.max(2, Math.min(40, Number(limit) || 15)))
+    .slice(0, Math.max(0, Math.min(45, Number(limit) || 15)))
     .map(([id]) => id);
-  const selected = new Set([focusId, ...related]);
+  const selected = new Set([...focusIds, ...related]);
   const lines = [...directed.entries()].map(([key, n]) => {
     const [from, to] = key.split('>').map(Number);
     return { from, to, n };
@@ -235,11 +257,11 @@ export function buildFocusGraph(store, gid, start, end, { focus, limit = 15 } = 
     const target = totals.get(line.to) || { id: line.to, name: nameOf(names, line.to), in: 0, out: 0 };
     target.in += line.n; totals.set(line.to, target);
   }
-  const order = [focusId, ...related];
+  const order = [...focusIds, ...related];
   const nodes = order.map((id, index) => {
     const node = totals.get(id) || { id, name: nameOf(names, id), in: 0, out: 0 };
     return {
-      id, name: node.name, index: index + 1, focus: id === focusId ? 1 : 0,
+      id, name: node.name, index: index + 1, focus: focusSet.has(id) ? 1 : 0,
       in: node.in, out: node.out, total: node.in + node.out
     };
   });
@@ -258,37 +280,40 @@ export function buildFocusGraph(store, gid, start, end, { focus, limit = 15 } = 
     mutual.push({ a: from, b: to, aName: nameOf(names, from), bName: nameOf(names, to), nA: n, nB: reverse, n: n + reverse });
   }
   mutual.sort((a, b) => b.n - a.n || a.a - b.a || a.b - b.b);
-  const kinds = { at: 0, reply: 0 };
-  for (const row of rows) {
-    const from = Number(row.user_id), to = Number(row.target_id), n = Number(row.n) || 0;
-    if (!selected.has(from) || !selected.has(to) || from === to) continue;
-    kinds[row.kind] = (kinds[row.kind] || 0) + n;
-  }
+  // KPI/饼图只统计「目标 ↔ 非目标」的互动（目标之间的内部互动只画线，不重复计入）
+  const focusEdges = lines.filter(line => focusSet.has(line.from) !== focusSet.has(line.to));
   let myOut = 0, myIn = 0;
-  for (const line of lines) {
-    if (line.from === focusId) myOut += line.n;
-    if (line.to === focusId) myIn += line.n;
+  for (const line of focusEdges) {
+    if (focusSet.has(line.from)) myOut += line.n;
+    else myIn += line.n;
   }
   const myKinds = { at: 0, reply: 0 };
   for (const row of rows) {
     const from = Number(row.user_id), to = Number(row.target_id), n = Number(row.n) || 0;
-    if (from !== focusId && to !== focusId) continue;
     if (from === to) continue;
+    if (focusSet.has(from) === focusSet.has(to)) continue;
     if (!selected.has(from) || !selected.has(to)) continue;
     myKinds[row.kind] = (myKinds[row.kind] || 0) + n;
   }
+  const range = timeRangeOf(rows.filter(row => selected.has(Number(row.user_id)) && selected.has(Number(row.target_id))));
   return {
-    focusId,
-    focusName: nameOf(names, focusId),
+    focusId: focusIds[0],
+    focusIds,
+    focusName: nameOf(names, focusIds[0]),
+    focusNames: focusIds.map(id => nameOf(names, id)),
     total: lines.reduce((sum, line) => sum + line.n, 0),
     people: nodes.length,
-    kinds,
+    kinds: {
+      at: rows.reduce((sum, row) => selected.has(Number(row.user_id)) && selected.has(Number(row.target_id)) && row.kind === 'at' ? sum + (Number(row.n) || 0) : sum, 0),
+      reply: rows.reduce((sum, row) => selected.has(Number(row.user_id)) && selected.has(Number(row.target_id)) && row.kind === 'reply' ? sum + (Number(row.n) || 0) : sum, 0)
+    },
     myOut,
     myIn,
     myTotal: myOut + myIn,
     myKinds,
     nodes,
     lines,
-    mutual
+    mutual,
+    ...range
   };
 }

@@ -18,7 +18,7 @@ import { headsDir, pluginRoot, statsDbPath } from '../components/paths.js';
 import { isDivingGroup, isGroupAllowed } from '../utils/group-policy.js';
 import { log } from '../utils/logger.js';
 import { parseQuery } from '../services/message-stats/query.js';
-import { buildFocusGraph, buildRelationBoard, buildRelationGraph, formatRelationBoard, parseRelationArgs, withMutualAvatars } from '../services/message-stats/relations.js';
+import { buildFocusGraph, buildRelationGraph, parseRelationGraphArgs, withMutualAvatars } from '../services/message-stats/relations.js';
 import { getGroupName } from '../utils/group-name.js';
 import { attachMemberAvatars } from '../utils/member-avatar.js';
 import { backfillCoverage } from '../services/message-stats/backfill.js';
@@ -50,11 +50,47 @@ function backupUsage(directory, exclude) {
 
 let running = 0;
 let maintaining = false;
+const RELATION_MAX_TARGETS = 3;
+
+// 关系图指令里的 @ 目标（支持一次 @ 多人；忽略 @全体和 Bot 自己）
+function relationTargetIds(e) {
+  const ids = [];
+  for (const segment of Array.isArray(e.message) ? e.message : []) {
+    if (segment?.type !== 'at') continue;
+    const qq = String(segment.qq ?? '');
+    if (!/^\d+$/.test(qq)) continue;
+    const id = Number(qq);
+    if (id > 0 && id !== Number(e.self_id) && !ids.includes(id)) ids.push(id);
+  }
+  if (!ids.length && /^\d+$/.test(String(e.at ?? ''))) ids.push(Number(e.at));
+  return ids;
+}
+
+function relationRangeText(graph) {
+  const format = value => new Date(value * 1000).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false });
+  if (!graph?.dataFrom || !graph?.dataTo) return '数据区间：暂无记录';
+  return '数据区间：' + format(graph.dataFrom) + ' → ' + format(graph.dataTo);
+}
+
+// 查询他人关系网沿用「查看他人发言统计」权限
+function canQueryMember(e, targetId) {
+  if (Number(targetId) === Number(e.user_id)) return true;
+  const policy = config.messageStatsOthersDetail;
+  if (policy === 'master') return e.isMaster === true;
+  if (policy === 'admin') {
+    return e.isMaster === true || e.member?.is_owner === true || e.member?.is_admin === true ||
+      ['owner', 'admin'].includes(e.sender?.role);
+  }
+  return false;
+}
+
 export class MessageStats extends plugin {
   constructor() {
     super({
       name: 'kh插件-发言统计', dsc: '查询群成员发言概览', event: 'message', priority: 5000,
-      rule: [{ reg: '^#?(?:发言统计|kh发言|发言热力图|群发言榜|发言趋势)', fnc: 'overview' }, { reg: '^#(?:kh关系(?:图)?|我的关系图)(?:\\s|$)', fnc: 'relations' },
+      rule: [{ reg: '^#?(?:发言统计|kh发言|发言热力图|群发言榜|发言趋势)', fnc: 'overview' },
+        { reg: '^#?(?:群关系网|群关系图)', fnc: 'groupRelations' },
+        { reg: '^#?(?:关系网|关系图)', fnc: 'personalRelations' },
         { reg: '^#kh补录(?:\\s*\\d+天)?$', fnc: 'backfill' },
         { reg: '^#kh(?:备份$|清理过期统计$|清空正文(?:\\s*确认)?$|导出发言(?:\\s|$))', fnc: 'maintain' }]
     });
@@ -149,7 +185,7 @@ export class MessageStats extends plugin {
     return true;
   }
 
-  async relations(e) {
+  async groupRelations(e) {
     if (isDivingGroup(e, config) || config.userBlacklist.includes(Number(e.user_id))) return false;
     const recorder = currentRecorder();
     if (!recorder || recorder.phase !== '就绪' || !recorder.store) {
@@ -157,80 +193,68 @@ export class MessageStats extends plugin {
       return true;
     }
     let request;
-    let raw = String(e.msg ?? '').trim();
-    // #我的关系图 是 #kh关系图 我 的别名：目标成员固定为发送者本人
-    if (/^#?我的关系图/.test(raw)) raw = '#kh关系图 我 ' + raw.replace(/^#?我的关系图/, '').trim();
-    try { request = parseRelationArgs(raw); }
+    try { request = parseRelationGraphArgs(e.msg); }
     catch (err) { await e.reply(err.message); return true; }
     const gid = Number(e.group_id);
-    if (!Number.isSafeInteger(gid) || gid <= 0) { await e.reply('请在群内使用关系查询'); return true; }
+    if (!Number.isSafeInteger(gid) || gid <= 0) { await e.reply('请在群内使用关系图'); return true; }
     if (!isGroupAllowed(gid, config)) { await e.reply('该群不在插件允许范围'); return true; }
-    const me = request.mine ? Number(e.user_id) : null;
-    const configuredMembers = Math.min(60, Math.max(3, Number(config.messageStatsRelationMembers) || 15));
-    const members = request.members ?? configuredMembers;
-    const focusMembers = Math.min(40, Math.max(3, request.members ?? configuredMembers));
-    const boardLimit = request.members ? Math.min(30, Math.max(3, request.members)) : 10;
-    const groupTitle = getGroupName(gid);
-    const nick = e.sender?.card || e.sender?.nickname || e.user_id;
-    const title = request.mine ? '我的互动关系 · ' + nick : '群友互动关系 · ' + groupTitle + '(' + gid + ')';
-    const graphTitle = request.mine ? '我的关系图 · ' + nick : '群友关系网 · ' + groupTitle;
+    const configured = Math.min(50, Math.max(3, Number(config.messageStatsRelationMembers) || 15));
+    const members = Math.min(50, Math.max(3, request.members ?? configured));
+    const related = Math.max(0, members - allowed.length);
     try {
-      const board = buildRelationBoard(recorder.store, gid, request.start, request.end, { me, limit: boardLimit });
-      const text = formatRelationBoard(board, request, title);
-      if (!request.graph) { await e.reply(text); return true; }
-      const graph = request.mine
-        ? buildFocusGraph(recorder.store, gid, request.start, request.end, { focus: Number(e.user_id), limit: focusMembers })
-        : buildRelationGraph(recorder.store, gid, request.start, request.end, { limit: members });
+      const graph = buildFocusGraph(recorder.store, gid, request.start, request.end, { focuses: allowed, limit: related });
+      const names = graph.focusNames || [];
+      const label = names.length === 1 ? names[0] : names.join('、');
       if (graph.nodes.length < 3 || !graph.lines.length) {
-        await e.reply(text + '\n\n互动成员太少，暂不生成关系网');
+        await e.reply('这些成员之间的 @/回复互动太少，暂不生成关系网（' + relationRangeText(graph) + '）');
         return true;
       }
-      const nodes = await attachMemberAvatars(graph.nodes).catch(err => {
-        log.w('群友关系网头像加载失败，改用首字头像', err);
-        return graph.nodes;
-      });
-      const avatarInfo = new Map(nodes.map(node => [Number(node.id),
-        { avatar: node.avatar || '', accentColor: node.accentColor || '' }]));
-      const extraIds = new Set();
-      for (const item of graph.mutual) { extraIds.add(Number(item.a)); extraIds.add(Number(item.b)); }
-      for (const node of graph.nodes) extraIds.delete(Number(node.id));
-      if (extraIds.size) {
-        const extras = await attachMemberAvatars([...extraIds].map(id => ({ id, name: String(id) })))
-          .catch(() => []);
-        for (const node of extras) avatarInfo.set(Number(node.id),
-          { avatar: node.avatar || '', accentColor: node.accentColor || '' });
-      }
-      const mutual = withMutualAvatars(graph.mutual, avatarInfo);
-      let image = null;
-      let timer;
-      try {
-        image = await Promise.race([
-          screenshot('stats-relation', randomUUID(), {
-            target: graphTitle,
-            rangeText: request.range,
-            stats: request.mine
-              ? '统计口径：@ 与回复行为 · 以我为中心，含互动最多的 ' + (graph.nodes.length - 1) + ' 人，并显示这些人之间的关联'
-              : '统计口径：@ 与回复行为 · 图中展示互动最多的 ' + graph.nodes.length + ' 人',
-            total: request.mine ? (graph.myTotal ?? graph.total) : graph.total,
-            kinds: request.mine ? (graph.myKinds ?? graph.kinds) : graph.kinds,
-            people: graph.people,
-            imgType: 'png',
-            nodes,
-            lines: graph.lines,
-            mutual
-          }),
-          new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('关系网渲染超时')), 15000); })
-        ]);
-      } catch (err) { log.w('群友关系网渲染失败，降级文字', err); }
-      finally { clearTimeout(timer); }
-      await e.reply(image || text);
+      await this.replyRelationGraph(e, graph, { title: '关系网 · ' + label, focus: true });
+      if (allowed.length < targets.length) await e.reply('部分成员没有权限查看，已跳过');
     } catch (err) {
-      log.w('群友关系统计读取失败', err);
-      await e.reply('关系统计读取失败，请稍后再试');
+      log.w('个人关系网生成失败', err);
+      await e.reply('关系网生成失败，请稍后再试');
     }
     return true;
   }
-
+  async replyRelationGraph(e, graph, { title, focus }) {
+    const nodes = await attachMemberAvatars(graph.nodes).catch(err => {
+      log.w('关系网头像加载失败，改用首字头像', err);
+      return graph.nodes;
+    });
+    const avatarInfo = new Map(nodes.map(node => [Number(node.id),
+      { avatar: node.avatar || '', accentColor: node.accentColor || '' }]));
+    const extraIds = new Set();
+    for (const item of graph.mutual) { extraIds.add(Number(item.a)); extraIds.add(Number(item.b)); }
+    for (const node of graph.nodes) extraIds.delete(Number(node.id));
+    if (extraIds.size) {
+      const extras = await attachMemberAvatars([...extraIds].map(id => ({ id, name: String(id) })))
+        .catch(() => []);
+      for (const node of extras) avatarInfo.set(Number(node.id),
+        { avatar: node.avatar || '', accentColor: node.accentColor || '' });
+    }
+    const mutual = withMutualAvatars(graph.mutual, avatarInfo);
+    let image = null;
+    let timer;
+    try {
+      image = await Promise.race([
+        screenshot('stats-relation', randomUUID(), {
+          target: title,
+          stats: relationRangeText(graph),
+          total: focus ? (graph.myTotal ?? graph.total) : graph.total,
+          kinds: focus ? (graph.myKinds ?? graph.kinds) : graph.kinds,
+          people: graph.people,
+          imgType: 'png',
+          nodes,
+          lines: graph.lines,
+          mutual
+        }),
+        new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('关系网渲染超时')), 15000); })
+      ]);
+    } catch (err) { log.w('关系网渲染失败', err); }
+    finally { clearTimeout(timer); }
+    await e.reply(image || (title + ' 渲染失败，请稍后再试'));
+  }
   async overview(e) {
     if (isDivingGroup(e, config) || config.userBlacklist.includes(Number(e.user_id))) return false;
     let request;
