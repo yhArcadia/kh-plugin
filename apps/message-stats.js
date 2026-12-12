@@ -163,6 +163,9 @@ export class MessageStats extends plugin {
     if (!Number.isSafeInteger(gid) || gid <= 0) { await e.reply('请在群内使用关系查询'); return true; }
     if (!isGroupAllowed(gid, config)) { await e.reply('该群不在插件允许范围'); return true; }
     const me = request.mine ? Number(e.user_id) : null;
+    const configuredMembers = Math.min(60, Math.max(3, Number(config.messageStatsRelationMembers) || 15));
+    const members = request.members ?? configuredMembers;
+    const boardLimit = request.members ? Math.min(30, Math.max(3, request.members)) : 10;
     const groupTitle = getGroupName(gid);
     const title = request.mine
       ? '我的互动关系 · ' + (e.sender?.card || e.sender?.nickname || e.user_id)
@@ -171,10 +174,10 @@ export class MessageStats extends plugin {
       ? '我的互动关系 · ' + (e.sender?.card || e.sender?.nickname || e.user_id)
       : '群友关系网 · ' + groupTitle;
     try {
-      const board = buildRelationBoard(recorder.store, gid, request.start, request.end, { me });
+      const board = buildRelationBoard(recorder.store, gid, request.start, request.end, { me, limit: boardLimit });
       const text = formatRelationBoard(board, request, title);
       if (!request.graph) { await e.reply(text); return true; }
-      const graph = buildRelationGraph(recorder.store, gid, request.start, request.end);
+      const graph = buildRelationGraph(recorder.store, gid, request.start, request.end, { limit: members });
       if (graph.nodes.length < 3 || !graph.lines.length) {
         await e.reply(text + '\n\n互动成员太少，暂不生成关系网');
         return true;

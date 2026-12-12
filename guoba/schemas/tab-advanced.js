@@ -41,6 +41,9 @@ export default [
     field: 'messageStatsBackfill', label: '历史补录模式', component: 'Select',
     componentProps: { options: [{ label: '仅手动', value: 'manual' }, { label: '自动', value: 'on' }, { label: '关闭', value: 'off' }] }
   }, {
+    field: 'messageStatsRelationMembers', label: '关系网默认人数', component: 'InputNumber',
+    componentProps: { min: 3, max: 60, precision: 0 }, bottomHelpMessage: '默认 15；群内发送 #kh关系图 时可在指令后加数字临时指定。'
+  }, {
     field: 'messageStatsOthersDetail', label: '查看他人发言统计', component: 'Select',
     componentProps: { options: [{ label: '禁止', value: 'off' }, { label: '群管理和 Bot 主人', value: 'admin' }, { label: '仅 Bot 主人', value: 'master' }] }
   },

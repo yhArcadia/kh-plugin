@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-12-11 23:26:20
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-12 20:12:43
+ * @LastEditTime: 2026-12-12 20:33:44
  * @FilePath: /kh-plugin/services/message-stats/relations.js
  * @Description: 
  * 
@@ -20,14 +20,19 @@ export function parseRelationArgs(msg, now = Math.floor(Date.now() / 1000)) {
   const graph = /^#?kh关系图/i.test(source);
   const args = source.replace(/^#?kh关系图?/i, '').trim().split(/\s+/).filter(Boolean);
   let mine = false;
+  let members = null;
   let range = '30天';
   for (const arg of args) {
     if (arg === '我') mine = true;
     else if (RANGE_ARGS.test(arg)) range = arg;
-    else throw new Error('用法：#kh关系 [图] [我] [7天/30天/90天/一年/全部]');
+    else if (/^\d+$/.test(arg)) {
+      const value = Number(arg);
+      if (value < 3 || value > 60) throw new Error('关系网人数须在 3 到 60 之间');
+      members = value;
+    } else throw new Error('用法：#kh关系[图] [我] [7天/30天/90天/一年/全部] [人数 3-60]');
   }
   const [start, end] = range === '全部' ? [0, now + 1] : dateRange(range, now);
-  return { graph, mine, range: range === '全部' ? '全部记录' : range, start, end };
+  return { graph, mine, members, range: range === '全部' ? '全部记录' : range, start, end };
 }
 
 function nameOf(names, id) {

@@ -74,6 +74,7 @@ export const defaultConfig = Object.freeze({
   messageStatsBackfillDays: 0,
   messageStatsAutoBackfillDays: 30,
   messageStatsBackfill: 'manual',
+  messageStatsRelationMembers: 15,
   linkedGroups: [],
   maxSaveLength: 100,
   maxRenderLength: 10,
@@ -102,7 +103,7 @@ export const defaultConfig = Object.freeze({
 const configFields = Object.freeze(Object.keys(defaultConfig));
 const hiddenTextFields = new Set(['messageStatsRetainText', 'messageStatsTextGroups', 'messageStatsTextRetentionDays', 'messageStatsTextPerUser']);
 const numericFields = new Set(['maxSaveLength', 'maxRenderLength', 'reverseHistoryThreshold', 'maxNotifyRenderLength', 'monitorCD', 'rankLimit', 'renderScale',
-  'messageStatsRetentionDays', 'messageStatsTextRetentionDays', 'messageStatsTextPerUser', 'messageStatsHourlyDays', 'messageStatsBackfillDays', 'messageStatsAutoBackfillDays']);
+  'messageStatsRetentionDays', 'messageStatsTextRetentionDays', 'messageStatsTextPerUser', 'messageStatsHourlyDays', 'messageStatsBackfillDays', 'messageStatsAutoBackfillDays', 'messageStatsRelationMembers']);
 const arrayFields = new Set(['linkedGroups', 'autoUpdateGroups', 'notifyGroups', 'leaveNoticeGroups', 'groupWhitelist', 'groupBlacklist', 'userBlacklist', 'divingGroups',
   'messageStatsExcludeGroups', 'messageStatsTextGroups']);
 const header = `# =======================================
@@ -153,6 +154,7 @@ function normalizeStatsConfig(config) {
   if (!Number.isSafeInteger(config.messageStatsBackfillDays) || config.messageStatsBackfillDays < 0) throw new Error('补录天数须为非负整数');
   if (!Number.isSafeInteger(config.messageStatsAutoBackfillDays) || config.messageStatsAutoBackfillDays < 0) throw new Error('自动补录天数须为非负整数');
   if (!['off', 'manual', 'on'].includes(config.messageStatsBackfill)) throw new Error('补录模式无效');
+  if (!Number.isSafeInteger(config.messageStatsRelationMembers) || config.messageStatsRelationMembers < 3 || config.messageStatsRelationMembers > 60) throw new Error('关系网默认人数须在 3 到 60 之间');
   if (!['off', 'admin', 'master'].includes(messageStatsOthersDetail)) throw new Error('无效的他人统计查询权限');
   if (!Array.isArray(messageStatsTextGroups) || messageStatsTextGroups.some(id =>
     !/^\d+$/.test(String(id)) || !Number.isSafeInteger(Number(id)) || Number(id) <= 0)) {
@@ -167,6 +169,7 @@ function normalizeStatsConfig(config) {
     messageStatsRollup: config.messageStatsRollup, messageStatsHourlyDays: config.messageStatsHourlyDays,
     messageStatsBackfill: config.messageStatsBackfill, messageStatsBackfillDays: config.messageStatsBackfillDays,
     messageStatsAutoBackfillDays: config.messageStatsAutoBackfillDays,
+    messageStatsRelationMembers: config.messageStatsRelationMembers,
     messageStatsTextPerUser, messageStatsOthersDetail, messageStatsTextGroups: [...new Set(messageStatsTextGroups.map(Number))],
     messageStatsExcludeGroups: [...new Set(messageStatsExcludeGroups.map(Number))]
   };
