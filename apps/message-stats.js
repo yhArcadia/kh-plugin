@@ -202,6 +202,46 @@ export class MessageStats extends plugin {
     if (!isGroupAllowed(gid, config)) { await e.reply('该群不在插件允许范围'); return true; }
     const configured = Math.min(50, Math.max(3, Number(config.messageStatsRelationMembers) || 15));
     const members = Math.min(50, Math.max(3, request.members ?? configured));
+    try {
+      const graph = buildRelationGraph(recorder.store, gid, request.start, request.end, { limit: members });
+      if (graph.nodes.length < 3 || !graph.lines.length) {
+        await e.reply('这段时间群里的 @/回复互动太少，暂不生成关系网（' + relationRangeText(graph) + '）');
+        return true;
+      }
+      await this.replyRelationGraph(e, graph, { title: '群关系网 · ' + getGroupName(gid), focus: false });
+    } catch (err) {
+      log.w('群关系网生成失败', err);
+      await e.reply('群关系网生成失败，请稍后再试');
+    }
+    return true;
+  }
+
+  async personalRelations(e) {
+    if (isDivingGroup(e, config) || config.userBlacklist.includes(Number(e.user_id))) return false;
+    const recorder = currentRecorder();
+    if (!recorder || recorder.phase !== '就绪' || !recorder.store) {
+      await e.reply('发言统计库未就绪，请稍后再试');
+      return true;
+    }
+    let request;
+    try { request = parseRelationGraphArgs(e.msg); }
+    catch (err) { await e.reply(err.message); return true; }
+    const gid = Number(e.group_id);
+    if (!Number.isSafeInteger(gid) || gid <= 0) { await e.reply('请在群内使用关系图'); return true; }
+    if (!isGroupAllowed(gid, config)) { await e.reply('该群不在插件允许范围'); return true; }
+    let targets = relationTargetIds(e);
+    if (!targets.length) targets = [Number(e.user_id)];
+    if (targets.length > RELATION_MAX_TARGETS) {
+      targets = targets.slice(0, RELATION_MAX_TARGETS);
+      await e.reply('一次最多查询 ' + RELATION_MAX_TARGETS + ' 名成员，已按前 ' + RELATION_MAX_TARGETS + ' 名生成');
+    }
+    const allowed = targets.filter(id => canQueryMember(e, id));
+    if (!allowed.length) {
+      await e.reply('没有权限查看他人的关系网（可在锅巴调整「查看他人发言统计」权限）');
+      return true;
+    }
+    const configured = Math.min(50, Math.max(3, Number(config.messageStatsRelationMembers) || 15));
+    const members = Math.min(50, Math.max(3, request.members ?? configured));
     const related = Math.max(0, members - allowed.length);
     try {
       const graph = buildFocusGraph(recorder.store, gid, request.start, request.end, { focuses: allowed, limit: related });
