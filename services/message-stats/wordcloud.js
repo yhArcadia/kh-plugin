@@ -1,6 +1,6 @@
 
 import { isFulltextEnabled } from './fulltext.js';
-import { notBotSql } from './bots.js';
+import { notBotSql, exclusionSignature } from './bots.js';
 
 const CACHE_TTL = 20 * 60 * 1000;
 const MAX_TEXTS = 80000;
@@ -131,7 +131,7 @@ function loadTexts(store, gid, start, end, userId, limit) {
 }
 
 function cacheKey(gid, userId, start, end, stat) {
-  return [gid, userId || 0, start, end, stat?.n || 0, stat?.last || 0].join(':');
+  return [gid, userId || 0, start, end, stat?.n || 0, stat?.last || 0, exclusionSignature()].join(':');
 }
 
 export function canWordCloud(config, gid) {

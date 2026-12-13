@@ -42,7 +42,7 @@ import {
 } from '../components/runtime.js';
 import { log } from '../utils/logger.js';
 import { batchGetHistory } from '../components/storage.js';
-import { isBotUin } from '../services/message-stats/bots.js';
+import { isExcludedUin } from '../services/message-stats/bots.js';
 import {
     computeVestScore,
     computeAvatarScore,
@@ -404,7 +404,7 @@ export class KhRanking extends BaseApp {
         }
 
         // 机器人账号不参与排行榜（与发言统计/关系网口径一致）
-        rankList = rankList.filter(item => !isBotUin(item.uid));
+        rankList = rankList.filter(item => !isExcludedUin(item.uid));
 
         // 4. 动态排序
         if (isAscending) {

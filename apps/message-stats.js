@@ -9,7 +9,7 @@
  * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
  */
 
-import { screenshot } from '../components/render.js';
+import { screenshot, bodyScale } from '../components/render.js';
 import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { config } from '../components/runtime.js';
@@ -28,6 +28,7 @@ import { isFulltextEnabled } from '../services/message-stats/fulltext.js';
 import { currentRecorder, readStats } from '../services/message-stats/listener.js';
 import { pluginFooter } from '../utils/footer.js';
 import { canQueryMember } from '../utils/permission-policy.js';
+import { addBotAccounts, removeBotAccounts, manualBots } from '../services/message-stats/bots.js';
 
 
 
@@ -77,6 +78,45 @@ function relationRangeText(graph) {
 
 // 查询他人关系网沿用「查看他人发言统计」权限（判定见 utils/permission-policy.js）
 
+// 人机名单：从 @ 段和正文里的 QQ 号提取目标（最多 50 个）
+function parseBotTargets(e) {
+  const ids = new Set();
+  for (const segment of Array.isArray(e?.message) ? e.message : []) {
+    if (segment?.type !== 'at') continue;
+    const value = Number(segment.qq ?? segment.data?.qq ?? segment.user_id ?? segment.data?.user_id);
+    if (Number.isSafeInteger(value) && value > 0) ids.add(value);
+  }
+  for (const match of String(e?.msg ?? '').matchAll(/(?<!\d)(\d{5,12})(?!\d)/g)) {
+    const value = Number(match[1]);
+    if (Number.isSafeInteger(value) && value > 0) ids.add(value);
+  }
+  return [...ids].slice(0, 50);
+}
+
+function formatBotDay(ts) {
+  if (!ts) return '';
+  return new Date(ts).toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai' });
+}
+
+// 昵称优先取本群名片，其次 users 表最近昵称
+function botDisplayNames(gid, ids) {
+  const names = new Map();
+  const store = currentRecorder()?.store;
+  if (!store) return names;
+  try {
+    if (gid) for (const [id, name] of store.memberNames(gid) || []) names.set(Number(id), name);
+  } catch { /* ignore */ }
+  if (ids.length) {
+    try {
+      const rows = store.read('SELECT user_id, latest_nickname FROM users WHERE user_id IN (' + ids.map(() => '?').join(',') + ')', ids);
+      for (const row of rows) {
+        if (!names.has(Number(row.user_id)) && row.latest_nickname) names.set(Number(row.user_id), row.latest_nickname);
+      }
+    } catch { /* ignore */ }
+  }
+  return names;
+}
+
 export class MessageStats extends plugin {
   constructor() {
     super({
@@ -86,6 +126,9 @@ export class MessageStats extends plugin {
         { reg: '^#?(?:发言统计|kh发言)(?:\\s|$)', fnc: 'personalStats' },
         { reg: '^#?(?:群关系网|群关系图)', fnc: 'groupRelations' },
         { reg: '^#?(?:关系网|关系图)', fnc: 'personalRelations' },
+        { reg: '^#?(?:kh)?(?:添加人机|加入人机|人机添加)(?:\\s|$)', fnc: 'addBots' },
+        { reg: '^#?(?:kh)?(?:移除人机|人机移除)(?:\\s|$)', fnc: 'removeBots' },
+        { reg: '^#?(?:kh)?(?:查看人机|人机列表)$', fnc: 'viewBots' },
         { reg: '^#kh补录(?:\\s*\\d+天)?$', fnc: 'backfill' },
         { reg: '^#kh(?:备份$|清理过期统计$|清空正文(?:\\s*确认)?$|导出发言(?:\\s|$))', fnc: 'maintain' }]
     });
@@ -361,6 +404,71 @@ export class MessageStats extends plugin {
       log.w('个人发言统计生成失败', err);
       await e.reply('发言统计生成失败，请稍后再试');
     }
+    return true;
+  }
+
+  async addBots(e) {
+    if (isDivingGroup(e, config)) return false;
+    if (!e.isMaster) { await e.reply('只有 Bot 主人可以维护人机名单'); return true; }
+    const ids = parseBotTargets(e);
+    if (!ids.length) { await e.reply('用法：#添加人机 @某人 或直接发 QQ 号，可一次多个'); return true; }
+    const gid = Number(e.group_id) || 0;
+    const names = botDisplayNames(gid, ids);
+    const { added, existed } = addBotAccounts(ids.map(id => ({ id, name: names.get(id) || '' })), { by: Number(e.user_id) });
+    const label = id => (names.get(id) || id) + '(' + id + ')';
+    const lines = [];
+    if (added.length) lines.push('已加入人机名单：' + added.map(label).join('、'));
+    if (existed.length) lines.push('已在名单中：' + existed.map(label).join('、'));
+    if (!lines.length) lines.push('没有可加入的号码');
+    lines.push('名单只影响排名/统计/关系网/词云，头像昵称照常记录');
+    await e.reply(lines.join('\n'));
+    return true;
+  }
+
+  async removeBots(e) {
+    if (isDivingGroup(e, config)) return false;
+    if (!e.isMaster) { await e.reply('只有 Bot 主人可以维护人机名单'); return true; }
+    const ids = parseBotTargets(e);
+    if (!ids.length) { await e.reply('用法：#移除人机 @某人 或直接发 QQ 号，可一次多个'); return true; }
+    const known = new Map(manualBots().map(bot => [bot.id, bot.name]));
+    const { removed, missing } = removeBotAccounts(ids);
+    const label = id => (known.get(id) || id) + '(' + id + ')';
+    const lines = [];
+    if (removed.length) lines.push('已移出人机名单：' + removed.map(label).join('、'));
+    if (missing.length) lines.push('不在名单中：' + missing.join('、'));
+    if (!lines.length) lines.push('没有可移除的号码');
+    await e.reply(lines.join('\n'));
+    return true;
+  }
+
+  async viewBots(e) {
+    const list = manualBots();
+    const gid = Number(e.group_id) || 0;
+    const names = botDisplayNames(gid, list.map(bot => bot.id));
+    const rows = list.map((bot, index) => {
+      const name = names.get(bot.id) || bot.name || '未知昵称';
+      return {
+        index: index + 1, id: bot.id, name,
+        initial: name.slice(0, 1) || '?',
+        added: formatBotDay(bot.addedAt)
+      };
+    });
+    let avatars = new Map();
+    if (rows.length) {
+      try {
+        const nodes = await attachMemberAvatars(rows.map(item => ({ id: item.id, name: item.name })));
+        avatars = new Map(nodes.map(node => [Number(node.id), node.avatar || '']));
+      } catch (err) { log.w('人机名单头像加载失败', err); }
+    }
+    for (const row of rows) row.avatar = avatars.get(row.id) || '';
+    let image = null;
+    try {
+      image = await screenshot('bots', randomUUID(), {
+        bots: rows, total: rows.length, groupName: gid ? getGroupName(gid) : '',
+        footer: pluginFooter(), bodyScale: bodyScale(config.renderScale), imgType: 'png'
+      });
+    } catch (err) { log.w('人机名单渲染失败', err); }
+    await e.reply(image || '人机名单渲染失败，请稍后再试');
     return true;
   }
 

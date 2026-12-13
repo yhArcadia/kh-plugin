@@ -1,4 +1,4 @@
-/*
+﻿/*
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-11-30 20:40:36
  * @LastEditors: 渔火Arcadia
@@ -293,7 +293,7 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
     initHistoryGuard(recorder.store);
     if (!allowed()) throw new Error('本群采集未启用或数据库未就绪');
     const gidNumber = Number(gid);
-    const now = Math.floor(Date.now() / 1000);
+    const now = Number.isSafeInteger(options.now) && options.now > 0 ? options.now : Math.floor(Date.now() / 1000);
     const minFrom = Number.isSafeInteger(options.minFrom) ? options.minFrom : 0;
     const maxPages = Number.isSafeInteger(options.maxPages) && options.maxPages > 0 ? options.maxPages : 200;
     const floor = recorder.store.historyFloor(gidNumber) ?? 0;
