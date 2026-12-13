@@ -1,8 +1,8 @@
-/*
+﻿/*
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-11-30 20:40:36
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-11-30 22:39:25
+ * @LastEditTime: 2026-12-14 00:35:13
  * @FilePath: /kh-plugin/services/message-stats/backfill.js
  * @Description: 
  * 
@@ -116,17 +116,18 @@ function historyPage(group, seq, timeoutMs = 45000, count = 3500) {
 }
 
 async function readHistoryPage(group, seq, timeoutMs, state, fallback = true) {
-  const order = [1000, 2000, 3000, 3500];
-  const preferred = state?.count || 3500;
-  const counts = fallback
-    ? [preferred, ...order.filter(count => count < preferred).reverse()]
-    : [preferred];
+  // state.cap：自动补录的小页模式。大页会让 NapCat 逐条解析媒体/引用，上千条一页可能把 WS 卡断。
+  const cap = Number.isSafeInteger(state?.cap) && state.cap > 0 ? Math.min(3500, state.cap) : 0;
+  const ladder = cap ? [cap, 200, 100, 50].filter((value, index, list) => value <= cap && list.indexOf(value) === index)
+    : [1000, 2000, 3000, 3500];
+  const preferred = state?.count && ladder.includes(state.count) ? state.count : ladder[0];
+  const counts = fallback ? [preferred, ...ladder.filter(count => count < preferred)] : [preferred];
   let last;
   for (const count of counts) {
     try {
       const history = await historyPage(group, seq, Math.min(timeoutMs, 20000), count);
       if (state) {
-        state.count = count < 3500 ? (order.find(value => value > count) || 3500) : 3500;
+        state.count = cap ? count : (count < 3500 ? (ladder.find(value => value > count) || 3500) : 3500);
         state.good = 0;
       }
       return history;
@@ -135,7 +136,7 @@ async function readHistoryPage(group, seq, timeoutMs, state, fallback = true) {
       if (err?.code !== 'HISTORY_TIMEOUT') throw err;
       if (state) {
         state.good = 0;
-        state.count = [...order].reverse().find(value => value < count) || 1000;
+        state.count = [...ladder].reverse().find(value => value < count) || ladder.at(-1);
       }
     }
   }
@@ -296,6 +297,7 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
     const now = Number.isSafeInteger(options.now) && options.now > 0 ? options.now : Math.floor(Date.now() / 1000);
     const minFrom = Number.isSafeInteger(options.minFrom) ? options.minFrom : 0;
     const maxPages = Number.isSafeInteger(options.maxPages) && options.maxPages > 0 ? options.maxPages : 200;
+    const maxGaps = Number.isSafeInteger(options.maxGaps) && options.maxGaps > 0 ? options.maxGaps : 0;
     const floor = recorder.store.historyFloor(gidNumber) ?? 0;
     const metricsFrom = Math.max(now - days * 86400, now - config.messageStatsRetentionDays * 86400, minFrom, floor);
     const retainText = canRetainText(config, gidNumber);
@@ -325,10 +327,15 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
       return '目标范围已全部覆盖（' + new Date(metricsFrom * 1000).toLocaleString('zh-CN') + ' 至 ' +
         new Date(now * 1000).toLocaleString('zh-CN') + '），无需补录';
     }
+    if (maxGaps && gaps.length > maxGaps) {
+      recorder.info('群 ' + getGroupName(gid) + '(' + gid + ') 空洞 ' + gaps.length + ' 段，本轮只处理最近 ' + maxGaps + ' 段');
+      gaps = gaps.slice(0, maxGaps);
+    }
     if (typeof options.onPlan === 'function') await options.onPlan(gaps);
     const sessionMinutes = Math.min(Math.max(Number.isSafeInteger(options.sessionMinutes) ? options.sessionMinutes : 40, 5), 180);
     const deadline = Date.now() + sessionMinutes * 60000;
-    const pageState = { count: 1000 };
+    const pageSize = Number.isSafeInteger(options.pageSize) && options.pageSize > 0 ? Math.min(3500, options.pageSize) : 0;
+    const pageState = pageSize ? { count: pageSize, cap: pageSize } : { count: 1000 };
     const historyFallback = options.historyFallback !== false;
     // 连续超时/断线保护：NapCat 被大页压住时请求会整片超时，继续扫射只会把
     // 适配器（60s 超时即 ws.terminate）和协议端拖进断连风暴，所以直接停轮 + 冷却。
@@ -360,7 +367,8 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
       ensureRequest(gidNumber);
       try {
         const recentAnchor = recorder.store.latestMessageSeq(gidNumber);
-        const recentHistory = await historyPage(group, recentAnchor ?? undefined, Math.min(options.historyTimeout ?? 45000, 20000), 200);
+        const batchCount = pageSize > 0 ? pageSize : 200;
+        const recentHistory = await historyPage(group, recentAnchor ?? undefined, Math.min(options.historyTimeout ?? 45000, 20000), batchCount);
         if (!Array.isArray(recentHistory)) throw new Error('历史接口未返回消息列表');
         pages++;
         rawTotal += recentHistory.length;
@@ -457,6 +465,7 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
         ensureOnline();
         if (!allowed()) throw new Error('采集状态已改变');
         const pageNo = pages + 1;
+        if (typeof options.onPage === 'function') { try { options.onPage(gidNumber, pageNo); } catch { /* ignore */ } }
         recorder.info('群 ' + getGroupName(gid) + '(' + gid + ') 补录第 ' + pageNo +
           ' 页请求中，目标区间 ' + new Date(gap.from * 1000).toLocaleString('zh-CN') +
           ' → ' + new Date(gap.to * 1000).toLocaleString('zh-CN'));
@@ -666,6 +675,7 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
         }
         invalidTotal += invalid;
         const pageDuplicates = rows.length - pageInserted;
+        if (typeof options.onPage === 'function') { try { options.onPage(gidNumber, pageNo); } catch { /* ignore */ } }
         recorder.info('群 ' + getGroupName(gid) + '(' + gid + ') 补录第 ' + pageNo +
           ' 页完成，本页返回 ' + history.length + ' 条消息，区间内 ' + pageRows + ' 条，入库 ' + pageInserted +
           ' 条，重复 ' + pageDuplicates + ' 条，跳过无ID ' + pageSkipped + ' 条，过滤 ' + pageFiltered +

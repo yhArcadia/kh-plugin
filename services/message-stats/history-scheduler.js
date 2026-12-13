@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-11-30 20:40:36
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-11-30 22:07:01
+ * @LastEditTime: 2026-12-14 00:35:39
  * @FilePath: /kh-plugin/services/message-stats/history-scheduler.js
  * @Description: 发言补录采集范围更新
  * 
@@ -17,11 +17,13 @@ import { getGroupName } from '../../utils/group-name.js';
 import { initHistoryGuard, startRound, isCooling, isBlocked, historyDelay, fail as failGroup } from './history-guard.js';
 
 const ROUND_BUDGET_MS = 20 * 60000;
+// 自动补录每日硬上限：防止一整天把历史接口打爆（封号事故后加的保险）
+const AUTO_DAILY_PAGES = 300;
 // 「近期空洞」自动补录：只看最近 3 天内的洞（不限制单段长度，大洞仍建议手动）
 const RECENT_WINDOW_SEC = 3 * 86400;
 
 export function scheduleBackfill(bot, recorder, pause = delay) {
-  let active = false, stopped = false, booted = false;
+  let active = false, stopped = false, booted = false, budgetWarnedKey = null;
   const { config } = recorder;
   const permitted = gid => config.messageStatsEnabled && recorder.isGroupAllowed(gid, config) &&
     !config.messageStatsExcludeGroups.includes(gid);
@@ -67,6 +69,16 @@ export function scheduleBackfill(bot, recorder, pause = delay) {
   const autoMode = () => config.messageStatsBackfill === 'on' || recentMode();
   async function round() {
     if (stopped || !booted || active || !autoMode() || isCooling()) return;
+    const dayKey = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10).replaceAll('-', '');
+    const budgetKey = 'auto_pages:' + dayKey;
+    let dailyUsed = Number(recorder.store?.maintenance(budgetKey)) || 0;
+    if (dailyUsed >= AUTO_DAILY_PAGES) {
+      if (!budgetWarnedKey || budgetWarnedKey !== dayKey) {
+        budgetWarnedKey = dayKey;
+        recorder.info('自动发言补录今日已达上限 ' + AUTO_DAILY_PAGES + ' 页，明天再继续');
+      }
+      return;
+    }
     if (isBackfillRunning()) { recorder.info('自动发言补录跳过：已有补录任务'); return; }
     active = true;
     try {
@@ -75,7 +87,7 @@ export function scheduleBackfill(bot, recorder, pause = delay) {
       const deadline = Date.now() + ROUND_BUDGET_MS;
       const seen = new Set();
       let handled = 0, busy = false, skippedBusy = 0;
-      while (!stopped && !isCooling() && autoMode() && Date.now() < deadline) {
+      while (!stopped && !isCooling() && autoMode() && Date.now() < deadline && dailyUsed < AUTO_DAILY_PAGES) {
         const available = groups().filter(state => permitted(state.gid) && !isBlocked(state.gid));
         if (!available.length) break;
         const byId = new Map(available.map(state => [state.gid, state]));
@@ -104,10 +116,14 @@ export function scheduleBackfill(bot, recorder, pause = delay) {
           if (!group) throw new Error('协议端未返回群对象');
           const gapSince = nowSec - RECENT_WINDOW_SEC;
           await backfillCoverage(recorder, group, gid, self, days, pause,
-            { maxPages: recent ? 50 : 200,
+            { maxPages: recent ? 10 : 200,
               minFrom: recent ? Math.max(Number(resume) || 0, gapSince) : resume,
               sessionMinutes: recent ? 10 : 20,
               gapSince: recent ? gapSince : 0,
+              // 小页模式：大页会让 NapCat 逐条解析媒体，上千条一页可能把 WS 卡断
+              pageSize: recent ? 100 : 0,
+              maxGaps: recent ? 20 : 0,
+              onPage: () => { dailyUsed++; if (dailyUsed % 5 === 0) recorder.store.setMaintenance(budgetKey, dailyUsed); },
               alive: () => { const ws = bot[self]?.ws; return !ws || ws.readyState === 1; } });
         } catch (err) {
           if (err?.code === 'BACKFILL_BUSY') {
@@ -129,6 +145,7 @@ export function scheduleBackfill(bot, recorder, pause = delay) {
           await pause(historyDelay());
         }
       }
+      if (dailyUsed) recorder.store.setMaintenance(budgetKey, dailyUsed);
       recorder.info('自动发言补录本轮结束，处理 ' + handled + ' 个群' +
         (skippedBusy ? '，busy 跳过 ' + skippedBusy + ' 个群' : ''));
     } catch (err) { recorder.log('自动发言补录中断', err); }

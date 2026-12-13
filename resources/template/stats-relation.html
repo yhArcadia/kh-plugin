@@ -1,4 +1,4 @@
-<!--
+﻿<!--
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-12-11 23:26:20
  * @LastEditors: 渔火Arcadia
@@ -567,13 +567,20 @@
   const sortedWeights = pairs.map(p => (p.wA + p.wB) / 2).sort((a, b) => a - b);
   const weightAt = fraction => sortedWeights[Math.min(sortedWeights.length - 1, Math.max(0, Math.floor(fraction * (sortedWeights.length - 1))))] || 0;
   const weakCut = weightAt(0.5), strongCut = weightAt(0.8);
+  // 边很多时不裁剪，只把最细的那部分再压暗一点，降低视觉噪音
+  const graphEdgeCount = pairs.length;
+  const edgeDenseDim = graphEdgeCount >= 800 ? 0.45 : graphEdgeCount >= 300 ? 0.62 : 0;
   const edgeOpacity = avgW => {
+    let opacity;
     if (N >= 25) {
-      if (avgW <= weakCut) return (0.12 + 0.10 * (weakCut ? avgW / weakCut : 1)).toFixed(2);
-      if (avgW >= strongCut) return (0.55 + 0.17 * (maxAvgW > strongCut ? (avgW - strongCut) / (maxAvgW - strongCut) : 1)).toFixed(2);
-      return (0.32 + 0.16 * (strongCut > weakCut ? (avgW - weakCut) / (strongCut - weakCut) : 1)).toFixed(2);
+      if (avgW <= weakCut) opacity = 0.12 + 0.10 * (weakCut ? avgW / weakCut : 1);
+      else if (avgW >= strongCut) opacity = 0.55 + 0.17 * (maxAvgW > strongCut ? (avgW - strongCut) / (maxAvgW - strongCut) : 1);
+      else opacity = 0.32 + 0.16 * (strongCut > weakCut ? (avgW - weakCut) / (strongCut - weakCut) : 1);
+    } else {
+      opacity = 0.28 + 0.36 * Math.sqrt(Math.min(1, avgW / maxAvgW));
     }
-    return (0.28 + 0.36 * Math.sqrt(Math.min(1, avgW / maxAvgW))).toFixed(2);
+    if (edgeDenseDim && avgW <= weakCut) opacity *= edgeDenseDim;
+    return opacity.toFixed(2);
   };
   pairs.map((p, idx) => ({ ...p, idx, avgW: (p.wA + p.wB) / 2 })).sort((a, b) => b.avgW - a.avgW).forEach((p) => {
     const pA = portCoords.get(`${p.idx}-true`), pB = portCoords.get(`${p.idx}-false`);

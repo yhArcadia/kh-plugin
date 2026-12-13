@@ -11,7 +11,7 @@
 
 import { getPluginVersion } from './plugin-version.js';
 
-const subVersion = 32
+const subVersion = 33
 function subVersionMark(value) {
     if (value < 1) return '';
     let n = value - 1, mark = '';
