@@ -31,5 +31,8 @@
     "sharp": "0.33.5",
     "yaml": "^2.8.1"
   },
-  "license": "AGPL-3.0-or-later"
+  "license": "AGPL-3.0-or-later",
+  "optionalDependencies": {
+    "@node-rs/jieba": "^2.0.4"
+  }
 }

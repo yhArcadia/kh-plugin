@@ -20,6 +20,7 @@ import { log } from '../utils/logger.js';
 import { parseQuery } from '../services/message-stats/query.js';
 import { buildFocusGraph, buildRelationGraph, parseRelationGraphArgs, withMutualAvatars } from '../services/message-stats/relations.js';
 import { buildGroupStats, buildMemberStats, parseStatsArgs } from '../services/message-stats/report.js';
+import { buildWordCloud } from '../services/message-stats/wordcloud.js';
 import { getGroupName } from '../utils/group-name.js';
 import { attachMemberAvatars } from '../utils/member-avatar.js';
 import { backfillCoverage } from '../services/message-stats/backfill.js';
@@ -312,6 +313,11 @@ export class MessageStats extends plugin {
     if (!isGroupAllowed(gid, config)) { await e.reply('该群不在插件允许范围'); return true; }
     try {
       const report = buildGroupStats(recorder.store, gid, { days: request.days, groupName: getGroupName(gid) });
+      const cloud = await buildWordCloud(recorder.store, gid, {
+        start: report.period.start, end: report.period.end, config
+      });
+      report.fields.wordCloud = cloud;
+      report.chartData.wordCloud = cloud;
       const avatars = await statsAvatars(report.avatarIds);
       for (const item of report.fields.ranking) item.avatar = avatars.get(Number(item.id))?.avatar || '';
       for (const pair of report.fields.bestPairs) {
@@ -348,6 +354,11 @@ export class MessageStats extends plugin {
       const report = buildMemberStats(recorder.store, gid, {
         days: request.days, userId: targetId, groupName: getGroupName(gid)
       });
+      const cloud = await buildWordCloud(recorder.store, gid, {
+        start: report.period.start, end: report.period.end, userId: targetId, config
+      });
+      report.fields.wordCloud = cloud;
+      report.chartData.wordCloud = cloud;
       const avatars = await statsAvatars(report.avatarIds);
       report.fields.avatar = avatars.get(Number(targetId))?.avatar || '';
       for (const item of report.fields.myInteractions) item.avatar = avatars.get(Number(item.id))?.avatar || '';

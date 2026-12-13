@@ -1,12 +1,10 @@
 /*
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
- * @Date: 2026-12-13 01:23:12
- * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-13 01:29:27
+ * @Date: 2026-12-13 01:25:00
  * @FilePath: /kh-plugin/services/message-stats/report.js
- * @Description: 
- * 
- * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
+ * @Description: 群/个人「发言全景报告」数据聚合（供 stats-group / stats-member 模板使用）
+ *
+ * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved.
  */
 
 const DAY = 86400;
@@ -496,7 +494,7 @@ export function buildGroupStats(store, gid, options = {}) {
   const avatarIds = new Set();
   for (const item of ranking) avatarIds.add(item.id);
   for (const item of bestPairs) { avatarIds.add(item.leftId); avatarIds.add(item.rightId); }
-  return { fields, chartData, avatarIds: [...avatarIds].filter(id => Number.isSafeInteger(id) && id > 0) };
+  return { fields, chartData, period: { start: base.period.start, end: base.period.end }, avatarIds: [...avatarIds].filter(id => Number.isSafeInteger(id) && id > 0) };
 }
 
 export function buildMemberStats(store, gid, options = {}) {
@@ -578,5 +576,5 @@ export function buildMemberStats(store, gid, options = {}) {
   for (const item of interactions.myInteractions) avatarIds.add(item.id);
   for (const item of interactions.interactionsToMe) avatarIds.add(item.id);
   fields.id = userId;
-  return { fields, chartData, avatarIds: [...avatarIds].filter(id => Number.isSafeInteger(id) && id > 0) };
+  return { fields, chartData, period: { start: base.period.start, end: base.period.end }, avatarIds: [...avatarIds].filter(id => Number.isSafeInteger(id) && id > 0) };
 }
