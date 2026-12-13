@@ -30,6 +30,7 @@ import { pluginFooter } from '../utils/footer.js';
 import { canQueryMember } from '../utils/permission-policy.js';
 import { addBotAccounts, removeBotAccounts, manualBots } from '../services/message-stats/bots.js';
 import { buildGapReport } from '../services/message-stats/gap-report.js';
+import { dictWords, addDictWords, removeDictWords, parseWordCommand } from '../services/message-stats/wordcloud-dict.js';
 
 
 
@@ -118,6 +119,25 @@ function botDisplayNames(gid, ids) {
   return names;
 }
 
+
+function chunkWords(words, size = 40) {
+  const chunks = [];
+  for (let index = 0; index < words.length; index += size) chunks.push(words.slice(index, index + size));
+  return chunks;
+}
+
+async function sendForwardMessage(e, nodes) {
+  const msgs = nodes.map(node => ({ message: node.message, nickname: node.nickname, user_id: node.user_id }));
+  try {
+    let forward = null;
+    if (e.isGroup && e.group?.makeForwardMsg) forward = await e.group.makeForwardMsg(msgs);
+    else if (e.friend?.makeForwardMsg) forward = await e.friend.makeForwardMsg(msgs);
+    else if (globalThis.Bot?.makeForwardMsg) forward = globalThis.Bot.makeForwardMsg(msgs);
+    if (forward) { await e.reply(forward); return; }
+  } catch (err) { log.w('词云配置合并转发失败', err); }
+  await e.reply(msgs.map(item => item.message).join('\n\n'));
+}
+
 export class MessageStats extends plugin {
   constructor() {
     super({
@@ -131,6 +151,9 @@ export class MessageStats extends plugin {
         { reg: '^#?(?:kh)?(?:移除人机|人机移除)(?:\\s|$)', fnc: 'removeBots' },
         { reg: '^#?(?:kh)?(?:查看人机|人机列表)$', fnc: 'viewBots' },
         { reg: '^#?(?:kh)?空洞(?:\\s|$)', fnc: 'gapView' },
+        { reg: '^#?(?:kh)?词云排除词', fnc: 'wordStop' },
+        { reg: '^#?(?:kh)?词云专有词', fnc: 'wordCustom' },
+        { reg: '^#?(?:kh)?词云配置$', fnc: 'wordConfig' },
         { reg: '^#kh补录(?:\\s*\\d+天)?$', fnc: 'backfill' },
         { reg: '^#kh(?:备份$|清理过期统计$|清空正文(?:\\s*确认)?$|导出发言(?:\\s|$))', fnc: 'maintain' }]
     });
@@ -471,6 +494,66 @@ export class MessageStats extends plugin {
       });
     } catch (err) { log.w('人机名单渲染失败', err); }
     await e.reply(image || '人机名单渲染失败，请稍后再试');
+    return true;
+  }
+
+  async wordStop(e) { return this.editWordDict(e, 'stop'); }
+  async wordCustom(e) { return this.editWordDict(e, 'custom'); }
+
+  async editWordDict(e, kind) {
+    if (isDivingGroup(e, config)) return false;
+    const label = kind === 'custom' ? '专有词' : '排除词';
+    const { action, words } = parseWordCommand(e.msg);
+    if (action === 'view') {
+      const list = dictWords(kind);
+      const head = '词云' + label + '（用户 ' + list.length + ' 个）';
+      if (!list.length) {
+        await e.reply(head + '\n还没有自定义的' + label + '，用「#词云' + label + ' 添加 词」来添加');
+        return true;
+      }
+      await e.reply(head + '\n' + list.join('、'));
+      return true;
+    }
+    if (!e.isMaster) { await e.reply('只有 Bot 主人可以修改词云' + label); return true; }
+    if (!words.length) {
+      await e.reply('用法：#词云' + label + (action === 'add' ? ' 添加 词1 词2' : ' 删除 词1'));
+      return true;
+    }
+    if (action === 'add') {
+      const { added, existed, rejected } = addDictWords(kind, words);
+      const lines = [];
+      if (added.length) lines.push('已加入' + label + '：' + added.join('、'));
+      if (existed.length) lines.push('已存在：' + existed.join('、'));
+      if (rejected.length) lines.push('未加入：' + rejected.map(item => item.word + '（' + item.reason + '）').join('、'));
+      lines.push('当前共 ' + dictWords(kind).length + ' 个，词云缓存已失效');
+      await e.reply(lines.join('\n'));
+      return true;
+    }
+    const { removed, missing } = removeDictWords(kind, words);
+    const lines = [];
+    if (removed.length) lines.push('已移除' + label + '：' + removed.join('、'));
+    if (missing.length) lines.push('不在列表：' + missing.join('、'));
+    if (!lines.length) lines.push('没有需要移除的词');
+    lines.push('当前共 ' + dictWords(kind).length + ' 个');
+    await e.reply(lines.join('\n'));
+    return true;
+  }
+
+  async wordConfig(e) {
+    const stop = dictWords('stop');
+    const custom = dictWords('custom');
+    const nickname = 'kh-plugin', uin = String(e.self_id || 80000000);
+    const nodes = [{
+      nickname, user_id: uin,
+      message: '【词云配置】\n用户排除词 ' + stop.length + ' 个 · 用户专有词 ' + custom.length + ' 个\n内置词表另计，不在此列表'
+    }];
+    const push = (title, list) => {
+      if (!list.length) { nodes.push({ nickname, user_id: uin, message: title + '：（空）' }); return; }
+      for (const chunk of chunkWords(list)) nodes.push({ nickname, user_id: uin, message: title + '：\n' + chunk.join('、') });
+    };
+    push('排除词', stop);
+    push('专有词', custom);
+    await sendForwardMessage(e, nodes);
     return true;
   }
 

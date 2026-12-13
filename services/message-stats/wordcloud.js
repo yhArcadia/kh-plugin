@@ -1,6 +1,7 @@
-
+﻿
 import { isFulltextEnabled } from './fulltext.js';
 import { notBotSql, exclusionSignature } from './bots.js';
+import { dictWords, dictSignature } from './wordcloud-dict.js';
 
 const CACHE_TTL = 20 * 60 * 1000;
 const MAX_TEXTS = 80000;
@@ -66,18 +67,18 @@ function loadCustomWords(jieba, words) {
   }
 }
 
-function usableWord(word) {
+function usableWord(word, stopWords = STOP_WORDS) {
   if (!word) return false;
   if (/^[0-9]+$/.test(word)) return false;
   if (/^[\u4e00-\u9fff]+$/.test(word)) {
     if (word.length < 2 || word.length > 8) return false;
     if ([...word].some(ch => BAD_CHARS.has(ch))) return false;
-    return !STOP_WORDS.has(word);
+    return !stopWords.has(word);
   }
   if (/^[A-Za-z][A-Za-z0-9]{1,11}$/.test(word)) {
     const lower = word.toLowerCase();
     if (['http', 'https', 'www', 'com', 'cn', 'html', 'jpg', 'png', 'gif', 'mp4'].includes(lower)) return false;
-    return !STOP_WORDS.has(lower);
+    return !stopWords.has(lower);
   }
   return false;
 }
@@ -90,7 +91,7 @@ function cleanText(text) {
 }
 
 // 回退分词：Intl.Segmenter + 单字合并（没有 jieba 时用）
-function fallbackTokens(text) {
+function fallbackTokens(text, stopWords = STOP_WORDS) {
   const seg = new Intl.Segmenter('zh', { granularity: 'word' });
   const out = [];
   let singles = [];
@@ -98,7 +99,7 @@ function fallbackTokens(text) {
     if (singles.length >= 2) {
       for (let i = 0; i + 1 < singles.length; i++) {
         const word = singles[i] + singles[i + 1];
-        if (usableWord(word)) out.push(word);
+        if (usableWord(word, stopWords)) out.push(word);
       }
     }
     singles = [];
@@ -131,7 +132,7 @@ function loadTexts(store, gid, start, end, userId, limit) {
 }
 
 function cacheKey(gid, userId, start, end, stat) {
-  return [gid, userId || 0, start, end, stat?.n || 0, stat?.last || 0, exclusionSignature()].join(':');
+  return [gid, userId || 0, start, end, stat?.n || 0, stat?.last || 0, exclusionSignature(), dictSignature()].join(':');
 }
 
 export function canWordCloud(config, gid) {
@@ -162,6 +163,8 @@ export async function buildWordCloud(store, gid, {
   const texts = sampled ? rows.slice(0, MAX_TEXTS) : rows;
   const totalTexts = Number(stat.n) || texts.length;
 
+  const stopWords = new Set([...STOP_WORDS, ...dictWords('stop')]);
+  const extraWords = dictWords('custom');
   const jieba = await ensureJieba();
   const names = [];
   try {
@@ -172,18 +175,19 @@ export async function buildWordCloud(store, gid, {
   const counts = new Map();
   let source = 'jieba';
   if (jieba) {
-    loadCustomWords(jieba, [...EXTRA_WORDS, ...names]);
+    loadCustomWords(jieba, [...EXTRA_WORDS, ...names, ...extraWords]);
     for (const row of texts) {
       for (const raw of jieba.cut(cleanText(row.text))) {
         const word = /^[A-Za-z]/.test(raw) ? raw.toLowerCase() : raw;
-        if (!usableWord(word)) continue;
+        if (!usableWord(word, stopWords)) continue;
         counts.set(word, (counts.get(word) || 0) + 1);
       }
     }
   } else {
     source = 'segmenter';
     for (const row of texts) {
-      for (const word of fallbackTokens(row.text)) {
+      for (const word of fallbackTokens(row.text, stopWords)) {
+        if (stopWords.has(word)) continue;
         counts.set(word, (counts.get(word) || 0) + 1);
       }
     }
