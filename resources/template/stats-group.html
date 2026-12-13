@@ -984,7 +984,13 @@
   const CLOUD = D && D.wordCloud;
   const card = document.getElementById('word-cloud-card');
   if (!card) return;
-  if (!CLOUD || !CLOUD.words || !CLOUD.words.length) { card.style.display = 'none'; return; }
+  const cloudWords = CLOUD && Array.isArray(CLOUD.words) ? CLOUD.words : [];
+  if (!cloudWords.length) { card.style.display = 'none'; return; }
+  // 词太少时挪到页面底部，避免顶部大块空白
+  if (cloudWords.length < 10) {
+    const footer = document.querySelector('.footer');
+    if (footer && footer.parentElement) footer.parentElement.insertBefore(card, footer);
+  }
   card.style.display = '';
   const canvas = document.getElementById('word-cloud');
   const container = canvas.parentElement;
@@ -995,7 +1001,7 @@
     canvas.style.width = '100%';
     canvas.style.height = 'auto';
     const W = Math.max(320, Math.floor(canvas.clientWidth || container.clientWidth || 826));
-    const H = 380;
+    const H = words.length < 10 ? 220 : 380;
     const dpr = 2;
     canvas.width = W * dpr;
     canvas.height = H * dpr;

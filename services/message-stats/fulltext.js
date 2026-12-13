@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { log } from '../../utils/logger.js';
 
 export const FULLTEXT_HASH = 'cbe55285a2a887107246c4d8b540bdeb3e7c18d4180588ec1c2991ee6014de25';
 export const FULLTEXT_PATH = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../data/fulltext.txt');
@@ -20,6 +21,7 @@ export const FULLTEXT_PATH = path.resolve(path.dirname(fileURLToPath(import.meta
 const CACHE_MS = 5000;
 let override;
 let cached = { at: 0, mtime: -1, ok: false };
+let warnedMismatch = false;
 
 export function normalizeConsentText(text) {
   return String(text).replace(/^\uFEFF/, '').replace(/\r?\n$/, '');
@@ -45,6 +47,11 @@ export function isFulltextEnabled() {
   try {
     cached.mtime = fs.statSync(FULLTEXT_PATH).mtimeMs;
     cached.ok = checkFulltextFile();
+    if (cached.ok) warnedMismatch = false;
+    else if (!warnedMismatch) {
+      warnedMismatch = true;
+      try { log.w('正文授权文件内容与授权文案不一致，正文保存未启用：' + FULLTEXT_PATH); } catch { /* ignore */ }
+    }
   } catch {
     cached.mtime = -1;
     cached.ok = false;
