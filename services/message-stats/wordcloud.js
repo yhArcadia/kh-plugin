@@ -1,5 +1,6 @@
 
 import { isFulltextEnabled } from './fulltext.js';
+import { notBotSql } from './bots.js';
 
 const CACHE_TTL = 20 * 60 * 1000;
 const MAX_TEXTS = 80000;
@@ -123,7 +124,7 @@ function fallbackTokens(text) {
 
 function loadTexts(store, gid, start, end, userId, limit) {
   const params = [gid, start, end];
-  let sql = 'SELECT text FROM message_texts WHERE group_id=? AND occurred_at>=? AND occurred_at<?';
+  let sql = 'SELECT text FROM message_texts WHERE group_id=? AND occurred_at>=? AND occurred_at<? AND ' + notBotSql('user_id');
   if (userId) { sql += ' AND user_id=?'; params.push(userId); }
   sql += ' ORDER BY occurred_at DESC LIMIT ' + (limit + 1);
   return store.read(sql, params);
@@ -149,7 +150,7 @@ export async function buildWordCloud(store, gid, {
     return { enabled: false, words: [], totalTexts: 0, source: 'off', note: '正文留存未开启' };
   }
   const statParams = [numericGid, start, end];
-  let statSql = 'SELECT COUNT(*) AS n, MAX(occurred_at) AS last FROM message_texts WHERE group_id=? AND occurred_at>=? AND occurred_at<?';
+  let statSql = 'SELECT COUNT(*) AS n, MAX(occurred_at) AS last FROM message_texts WHERE group_id=? AND occurred_at>=? AND occurred_at<? AND ' + notBotSql('user_id');
   if (targetId) { statSql += ' AND user_id=?'; statParams.push(targetId); }
   const stat = store.read(statSql, statParams)[0] || { n: 0, last: 0 };
   const key = cacheKey(numericGid, targetId, start, end, stat);

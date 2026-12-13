@@ -26,6 +26,7 @@ import { attachMemberAvatars } from '../utils/member-avatar.js';
 import { backfillCoverage } from '../services/message-stats/backfill.js';
 import { isFulltextEnabled } from '../services/message-stats/fulltext.js';
 import { currentRecorder, readStats } from '../services/message-stats/listener.js';
+import { pluginFooter } from '../utils/footer.js';
 
 
 
@@ -288,6 +289,7 @@ export class MessageStats extends plugin {
           kinds: focus ? (graph.myKinds ?? graph.kinds) : graph.kinds,
           people: graph.people,
           imgType: 'png',
+          footer: pluginFooter(),
           nodes,
           lines: graph.lines,
           mutual
@@ -378,6 +380,7 @@ export class MessageStats extends plugin {
         screenshot(templateName, randomUUID(), {
           ...report.fields,
           chartDataJson: JSON.stringify(report.chartData),
+          footer: pluginFooter(),
           imgType: 'png'
         }),
         new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('统计卡渲染超时')), 20000); })

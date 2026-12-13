@@ -13,6 +13,7 @@ import { openRollups } from './rollups.js';
 import { canRetainText } from './event.js';
 import { initialSchema, textSchema, mentionsSchema } from './schema.js';
 import { countColumns } from './event.js';
+import { notBotSql } from './bots.js';
 
 const columns = ['dedupe_key', 'message_id', 'message_seq', 'group_id', 'user_id', 'self_id',
   'occurred_at', 'local_hour', 'local_date', 'local_month', 'primary_type', 'type_mask',
@@ -191,6 +192,7 @@ export function openStore(DatabaseSync, filename) {
     const mentionEdgeRows = db.prepare(`SELECT user_id, target_id, kind, SUM(n) AS n,
       MIN(occurred_at) AS min_at, MAX(occurred_at) AS max_at FROM message_mentions
       WHERE group_id=? AND occurred_at>=? AND occurred_at<? AND target_id>0 AND kind IN ('at','reply')
+        AND ${notBotSql('user_id')} AND ${notBotSql('target_id')}
       GROUP BY user_id, target_id, kind`);
     const memberNameRows = db.prepare(`SELECT m.user_id,
       COALESCE(NULLIF(m.latest_card,''), NULLIF(m.latest_nickname,''),
