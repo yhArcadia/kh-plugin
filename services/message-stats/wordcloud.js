@@ -1,11 +1,4 @@
-/*
- * @Author: 渔火Arcadia  https://github.com/yhArcadia
- * @Date: 2026-12-13 14:10:00
- * @FilePath: /kh-plugin/services/message-stats/wordcloud.js
- * @Description: 发言词云（优先 @node-rs/jieba，缺失时回退 Intl.Segmenter）
- *
- * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved.
- */
+
 import { isFulltextEnabled } from './fulltext.js';
 
 const CACHE_TTL = 20 * 60 * 1000;

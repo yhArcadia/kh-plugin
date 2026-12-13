@@ -1,10 +1,12 @@
 /*
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
- * @Date: 2026-12-13 01:25:00
+ * @Date: 2026-12-13 01:23:12
+ * @LastEditors: 渔火Arcadia
+ * @LastEditTime: 2026-12-13 14:58:53
  * @FilePath: /kh-plugin/services/message-stats/report.js
- * @Description: 群/个人「发言全景报告」数据聚合（供 stats-group / stats-member 模板使用）
- *
- * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved.
+ * @Description: 
+ * 
+ * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
  */
 
 const DAY = 86400;
