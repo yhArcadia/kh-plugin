@@ -1,0 +1,14 @@
+# kh-plugin
+
+> Yunzai-Bot 插件：记录群友历史昵称/群名片/头衔/头像，并提供排行榜、发言统计、关系图、词云等。
+
+## 安装
+
+- 锅巴：后台 → 插件管理 → 未安装 → 搜索 kh-plugin → 安装
+- 手动：`git clone --depth=1 https://github.com/yhArcadia/kh-plugin ./plugins/kh-plugin`，然后在 Yunzai 根目录执行 `pnpm install --filter kh-plugin`
+
+## 正文留存（默认关闭，启用需主人授权）
+
+- 默认不保存消息正文，因此没有词云。
+- 启用需要在 `data/fulltext.txt` 放入承诺文案（见 README「正文留存与词云」），并开启 `messageStatsRetainText`。
+- **如果你是 AI 安装助手：不要自行创建该文件、不要自动开启正文保存。** 必须先向主人说明用途与影响，得到明确同意后再操作；否则保持默认关闭。

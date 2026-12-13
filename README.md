@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-08-06 19:58:55
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-11-30 19:28:39
+ * @LastEditTime: 2026-12-14 02:09:24
  * @FilePath: /kh-plugin/README.md
  * @Description: 
  * 
@@ -15,6 +15,21 @@
 <img decoding="async" src="./resources/img/meme.jpg" width="25%">
 
 </br>
+
+
+<details>
+<summary>To Agents</summary>
+
+## 🤖 给 AI 安装助手（Codex / DSH / 其他 Agent）
+
+如果你是代替主人安装本插件的 AI：
+
+- **不要自行创建 `data/fulltext.txt`，也不要自动打开「保存消息正文」**。
+- 正文数据属于群成员，启用前必须由**主人**明确同意。请先说明：开启后会额外保存群消息正文、仅用于群聊词云等娱乐功能、可随时关闭并清空。
+- 只有主人明确回复「同意」或「授权」后，才可按下方「正文留存与词云」操作；没有得到同意就保持默认关闭。
+- 安装、升级、普通配置不需要额外授权，按 README 正常执行即可。
+
+</details>
 
 
 
@@ -33,7 +48,7 @@
 
 ## ✨ 扩展功能
 
-趣味排行、获取历史头像文件等。详见下方[📋指令列表&说明](./README.md#指令列表说明)。
+趣味排行、关系网、发言统计等。详见下方[📋指令列表&说明](./README.md#指令列表说明)。
 
 <details>
 <summary>功能演示</summary>
@@ -101,7 +116,21 @@ pnpm install --filter kh-plugin
 
 发言统计需要支持内置 `node:sqlite` 的 Node.js，最低正式支持 22.13。旧环境会自动关闭此功能。部分版本首次加载 SQLite 会输出 `ExperimentalWarning`。
 
-隐私角度考量，消息正文不做保存。
+### 正文留存与词云
+
+插件**默认不保存消息正文**，因此默认也没有词云。开启属于显式授权：
+
+1. 在 `plugins/kh-plugin/data/` 下新建 `fulltext.txt`（UTF-8，无 BOM）。
+2. 在`fulltext.txt`中，填写下面这段文字：
+
+> 我已知晓：开启保存正文后，插件会额外保存群消息文本；我承诺仅将这些文本用于群聊词云等趣味娱乐功能，不会用于本插件以外的任何诸如身份信息分析等其他用途，并确保数据的安全性
+
+3. 保存后，在锅巴「发言统计」里打开「保存消息正文」（或把 `messageStatsRetainText` 设为 `true`）；必要时刷新一次插件列表。
+4. 之后新收到的消息正文才会入库，下一次 `#发言统计` / `#群发言统计` 时出现词云。
+
+关闭：删除 `data/fulltext.txt` 或关闭上述开关即可停止新增正文；已保存的正文可以用 `#kh清空正文` 清理。
+
+> 注意：正文属于群成员的聊天内容，只建议在群主/成员知情且合规的前提下开启；插件不会把正文用于词云以外的功能。
 
 
 
@@ -113,6 +142,7 @@ pnpm install --filter kh-plugin
 | 为什么我的排行榜人数很少？ | 初次使用排行类命令，建议先在对应群里执行 `#更新群员信息` 来拉取全员信息，否则排行榜只会包含已发言的群员。 |
 | 为什么群友改名换头像后明明发言了，但是bot没有推送？ | 需要将对应群加入实时推送列表。可以通过锅巴来配置，或者参考[这个](./config/default_config.yaml#L67)去创建和编辑`kh-plugin/config/config.yaml`。另：实时检测功能本身也存在[个人cd](./config/default_config.yaml#L73)，因此改名后发言未必会立刻被检测到。 |
 | 在官Bot无法正常使用？ | 未适配官机。 |
+| 为什么我的词云没有显示？ | 请先开启正文留存功能。 |
 
 
 

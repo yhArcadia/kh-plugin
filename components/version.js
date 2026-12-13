@@ -15,7 +15,8 @@ import cfg from '../../../lib/config/config.js';
 import { screenshot, bodyScale } from './render.js';
 import { config } from './runtime.js';
 
-export { getPluginVersion } from '../utils/plugin-version.js';
+import { getPluginVersion } from '../utils/plugin-version.js';
+export { getPluginVersion };
 
 const MAX_RELEASES = 4; // 最多解析几个版本
 const MAX_HIGHLIGHTS = 50; //每个版本最多几条
