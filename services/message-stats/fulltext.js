@@ -1,4 +1,4 @@
-/*
+﻿/*
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-12-01 18:40:00
  * @LastEditors: 渔火Arcadia
@@ -14,8 +14,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
-export const FULLTEXT_VERSION = 1;
-export const FULLTEXT_HASH = '80b1ebbe06e4b82199be901e7a94b8117f9aa3b9cb54bc298608e41e3b68011a';
+export const FULLTEXT_HASH = 'cbe55285a2a887107246c4d8b540bdeb3e7c18d4180588ec1c2991ee6014de25';
 export const FULLTEXT_PATH = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../data/fulltext.txt');
 
 const CACHE_MS = 5000;
