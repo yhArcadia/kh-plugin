@@ -1,4 +1,4 @@
-<!--
+﻿<!--
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-12-13 01:23:12
  * @LastEditors: 渔火Arcadia
@@ -480,14 +480,24 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .pair-mid {
+  .pair-bars {
+    flex: 1;
     display: flex;
     align-items: center;
     gap: 10px;
-    color: #94A3B8;
-    font-size: 12px;
-    font-weight: 700;
+    margin: 0 16px;
   }
+  .pair-track {
+    flex: 1;
+    height: 10px;
+    background: #EDF2F7;
+    border-radius: 5px;
+    overflow: hidden;
+    display: flex;
+  }
+  .pair-track.left { justify-content: flex-end; }
+  .pair-track.right { justify-content: flex-start; }
+  .pair-fill { height: 100%; background: #7DD3FC; border-radius: 5px; }
   .pair-pill {
     background: #CBEBFF;
     color: #0369A1;
@@ -576,7 +586,7 @@
 
     <div class="two-col">
       <div class="section-card">
-        <div class="section-title-row"><span class="section-title">消息类型 & 篇幅 DNA</span></div>
+        <div class="section-title-row"><span class="section-title">消息类型 & 篇幅</span></div>
         <div class="seg-labels">{{each types t}}<span>{{t.name}} {{t.percent}}%</span>{{/each}}</div>
         <div class="seg-bar">
           {{each types t}}<div class="seg-item" style="width:{{t.percent}}%;background:{{t.color}}">{{if t.percent >= 8}}{{t.percent}}%{{/if}}</div>{{/each}}
@@ -610,13 +620,13 @@
 
     <div class="section-card" id="word-cloud-card" style="display:none">
       <div class="section-title-row">
-        <span class="section-title">群聊词云 <span class="section-sub">（基于已留存正文）</span></span>
+        <span class="section-title">群聊词云</span>
       </div>
       <canvas id="word-cloud" class="word-cloud"></canvas>
     </div>
     <!-- 独立模块 1：群发言 Top 5 成员榜 -->
     <div class="section-card">
-      <div class="section-title-row"><span class="section-title">群发言 Top 5 成员榜</span></div>
+      <div class="section-title-row"><span class="section-title">发言Top10</span></div>
       <div class="rank-list">
         {{each ranking item idx}}
         <div class="rank-row">
@@ -634,7 +644,7 @@
 
     <!-- 独立模块 2：群内最佳拍档 Top 3 -->
     <div class="section-card">
-      <div class="section-title-row"><span class="section-title">群内最佳拍档 Top 3 <span class="section-sub">（互@/回复最频繁的搭档）</span></span></div>
+      <div class="section-title-row"><span class="section-title">最佳CP</span></div>
       <div class="pair-list">
         {{each bestPairs p}}
         <div class="pair-row">
@@ -642,7 +652,7 @@
             {{if p.leftAvatar}}<img class="mini-avatar" src="{{p.leftAvatar}}" alt="">{{else}}<div class="mini-avatar">{{p.leftName ? p.leftName.slice(0,1) : '?'}}</div>{{/if}}
             <span class="pair-name">{{p.leftName}}</span>
           </div>
-          <div class="pair-mid"><span>&lt;==</span><span class="pair-pill">{{p.count}}次 互@/回复</span><span>==&gt;</span></div>
+          <div class="pair-bars"><div class="pair-track left"><div class="pair-fill" style="width:{{p.leftWidth}}%"></div></div><span class="pair-pill">{{p.count}}次</span><div class="pair-track right"><div class="pair-fill" style="width:{{p.rightWidth}}%"></div></div></div>
           <div class="pair-side right">
             <span class="pair-name">{{p.rightName}}</span>
             {{if p.rightAvatar}}<img class="mini-avatar" src="{{p.rightAvatar}}" alt="">{{else}}<div class="mini-avatar">{{p.rightName ? p.rightName.slice(0,1) : '?'}}</div>{{/if}}
@@ -678,7 +688,7 @@
 
     <div class="section-card">
       <div class="section-title-row">
-        <span class="section-title">近60天 × 24小时 像素指纹图 <span class="section-sub">（纵轴 0–23点，横轴近60天）</span></span>
+        <span class="section-title">近60天 × 24小时 像素指纹图</span>
       </div>
       <svg id="chart-60d" viewBox="0 0 898 205" width="100%" height="205"></svg>
     </div>
@@ -924,7 +934,7 @@
         }
       }
       if (i % 10 === 0 || i === 59) {
-        svg60.appendChild(el('text', { x: x + colW / 2, y: startY + 24 * (rowH + gapY) + 14, 'text-anchor': 'middle', 'font-size': 11, fill: '#64748B' }, `${i === 59 ? 60 : i}天`));
+        svg60.appendChild(el('text', { x: x + colW / 2, y: startY + 24 * (rowH + gapY) + 14, 'text-anchor': 'middle', 'font-size': 11, fill: '#64748B' }, `${i === 59 ? '0天' : (60 - i) + '天'}`));
       }
     });
   }

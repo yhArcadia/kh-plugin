@@ -1,4 +1,4 @@
-/*
+﻿/*
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-12-13 01:23:12
  * @LastEditors: 渔火Arcadia
@@ -294,7 +294,7 @@ function buildPeakDay(rows) {
   for (const [date, count] of byDate) if (count > best.count) best = { date, count };
   return { date: best.date ? formatDateInt(best.date).slice(5) : '暂无', count: best.count };
 }
-function buildBestPairs(mentions, names, limit = 3) {
+function buildBestPairs(mentions, names, limit = 5) {
   const pairs = new Map();
   for (const row of mentions) {
     const from = Number(row.user_id), to = Number(row.target_id), n = Number(row.n) || 0;
@@ -304,16 +304,23 @@ function buildBestPairs(mentions, names, limit = 3) {
     const pair = pairs.get(key);
     if (from === pair.a) pair.ab += n; else pair.ba += n;
   }
-  return [...pairs.values()].filter(pair => pair.ab > 0 && pair.ba > 0)
+  const top = [...pairs.values()].filter(pair => pair.ab > 0 && pair.ba > 0)
     .map(pair => ({
       leftId: pair.a, rightId: pair.b,
       leftName: names.get(pair.a) || String(pair.a),
       rightName: names.get(pair.b) || String(pair.b),
+      leftCount: pair.ab, rightCount: pair.ba,
       count: pair.ab + pair.ba
     }))
     .sort((a, b) => b.count - a.count).slice(0, limit);
+  const maxDir = Math.max(...top.flatMap(pair => [pair.leftCount, pair.rightCount]), 1);
+  return top.map(pair => ({
+    ...pair,
+    leftWidth: Math.max(6, Math.round(pair.leftCount / maxDir * 100)),
+    rightWidth: Math.max(6, Math.round(pair.rightCount / maxDir * 100))
+  }));
 }
-function buildInteractions(mentions, targetId, names, limit = 3) {
+function buildInteractions(mentions, targetId, names, limit = 5) {
   const out = new Map(), incoming = new Map();
   for (const row of mentions) {
     const from = Number(row.user_id), to = Number(row.target_id), n = Number(row.n) || 0;
@@ -321,10 +328,14 @@ function buildInteractions(mentions, targetId, names, limit = 3) {
     if (from === targetId && to !== targetId) out.set(to, (out.get(to) || 0) + n);
     if (to === targetId && from !== targetId) incoming.set(from, (incoming.get(from) || 0) + n);
   }
-  const build = map => [...map.entries()].map(([id, count]) => ({
-    id, name: names.get(id) || String(id), count,
-    mutual: (out.get(id) || 0) > 0 && (incoming.get(id) || 0) > 0
-  })).sort((a, b) => b.count - a.count).slice(0, limit);
+  const build = map => {
+    const list = [...map.entries()].map(([id, count]) => ({
+      id, name: names.get(id) || String(id), count,
+      mutual: (out.get(id) || 0) > 0 && (incoming.get(id) || 0) > 0
+    })).sort((a, b) => b.count - a.count).slice(0, limit);
+    const max = list[0]?.count || 1;
+    return list.map(item => ({ ...item, barWidth: Math.max(8, Math.round(item.count / max * 100)) }));
+  };
   return { myInteractions: build(out), interactionsToMe: build(incoming) };
 }
 function buildRadar(statsList, memberRow, groupTotals) {
@@ -382,7 +393,7 @@ function buildPowerTiers(statsList, totalMessages) {
   const topShare = tiers[0]?.percent || 0;
   return { powerTiers: tiers.filter(tier => tier.percent > 0), powerSummary: '前 10% 活跃成员贡献了全群 ' + topShare + '% 的消息' };
 }
-function buildRanking(statsList, names, limit = 5) {
+function buildRanking(statsList, names, limit = 10) {
   const sorted = [...statsList].sort((a, b) => b.n - a.n).slice(0, limit);
   const max = sorted[0]?.n || 1;
   return sorted.map(row => ({

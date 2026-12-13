@@ -1,4 +1,4 @@
-<!--
+﻿<!--
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-12-13 01:23:12
  * @LastEditors: 渔火Arcadia
@@ -364,21 +364,40 @@
     font-size: 15px;
     flex-shrink: 0;
   }
-  .pill-name {
+  .interact-bar {
+    flex: 1;
+    position: relative;
+    height: 34px;
+    display: flex;
+    align-items: center;
+  }
+  .interact-fill {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
     background: #CBEBFF;
-    color: #0F172A;
+    border-radius: 10px;
+    min-width: 40px;
+  }
+  .interact-name {
+    position: relative;
+    padding-left: 12px;
     font-size: 14px;
     font-weight: 700;
-    padding: 6px 14px;
-    border-radius: 10px;
-    max-width: 160px;
+    color: #0F172A;
+    max-width: 200px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .interact-right {
+  .interact-count {
+    position: relative;
     margin-left: auto;
-    text-align: right;
+    padding-right: 12px;
+    font-size: 13px;
+    font-weight: 700;
+    color: #0F172A;
   }
   .interact-count {
     font-size: 14px;
@@ -386,8 +405,12 @@
     color: #0F172A;
   }
   .mutual-tag {
+    position: relative;
+    z-index: 1;
+    flex-shrink: 0;
     display: inline-block;
     margin-top: 3px;
+    margin-right: 10px;
     background: #FFE4E6;
     color: #E11D48;
     font-size: 11px;
@@ -598,7 +621,7 @@
         <svg id="chart-radar" viewBox="0 0 410 230" width="100%" height="230"></svg>
       </div>
       <div class="section-card">
-        <div class="section-title-row"><span class="section-title">消息类型 & 篇幅 DNA</span></div>
+        <div class="section-title-row"><span class="section-title">消息类型 & 篇幅</span></div>
         <div class="seg-labels">{{each types t}}<span>{{t.name}} {{t.percent}}%</span>{{/each}}</div>
         <div class="seg-bar">
           {{each types t}}<div class="seg-item" style="width:{{t.percent}}%;background:{{t.color}}">{{if t.percent >= 8}}{{t.percent}}%{{/if}}</div>{{/each}}
@@ -621,32 +644,30 @@
 
     <div class="section-card" id="word-cloud-card" style="display:none">
       <div class="section-title-row">
-        <span class="section-title">我的发言词云 <span class="section-sub">（基于已留存正文）</span></span>
+        <span class="section-title">我的发言词云</span>
       </div>
       <canvas id="word-cloud" class="word-cloud"></canvas>
     </div>
     <div class="highlights-heading">双向互动搭子 <span class="section-sub">（互动最频繁的群友）</span></div>
     <div class="two-col">
       <div class="section-card">
-        <div class="section-title-row"><span class="section-title" style="font-size:15px">我最爱找谁 Top 3</span></div>
+        <div class="section-title-row"><span class="section-title" style="font-size:15px">我最爱找谁 Top 5</span></div>
         <div class="interact-list">
           {{each myInteractions u}}
           <div class="interact-row">
             {{if u.avatar}}<img class="mini-avatar" src="{{u.avatar}}" alt="">{{else}}<div class="mini-avatar">{{u.name ? u.name.slice(0,1) : '?'}}</div>{{/if}}
-            <span class="pill-name">{{u.name}}</span>
-            <div class="interact-right"><div class="interact-count">{{u.count}}次</div>{{if u.mutual}}<span class="mutual-tag">双向奔赴</span>{{/if}}</div>
+            <div class="interact-bar"><div class="interact-fill" style="width:{{u.barWidth}}%"></div><span class="interact-name">{{u.name}}</span><span class="interact-count">{{u.count}}次</span>{{if u.mutual}}<span class="mutual-tag">双向奔赴</span>{{/if}}</div>
           </div>
           {{/each}}
         </div>
       </div>
       <div class="section-card">
-        <div class="section-title-row"><span class="section-title" style="font-size:15px">谁最爱找我 Top 3</span></div>
+        <div class="section-title-row"><span class="section-title" style="font-size:15px">谁最爱找我 Top 5</span></div>
         <div class="interact-list">
           {{each interactionsToMe u}}
           <div class="interact-row">
             {{if u.avatar}}<img class="mini-avatar" src="{{u.avatar}}" alt="">{{else}}<div class="mini-avatar">{{u.name ? u.name.slice(0,1) : '?'}}</div>{{/if}}
-            <span class="pill-name">{{u.name}}</span>
-            <div class="interact-right"><div class="interact-count">{{u.count}}次</div>{{if u.mutual}}<span class="mutual-tag">双向奔赴</span>{{/if}}</div>
+            <div class="interact-bar"><div class="interact-fill" style="width:{{u.barWidth}}%"></div><span class="interact-name">{{u.name}}</span><span class="interact-count">{{u.count}}次</span>{{if u.mutual}}<span class="mutual-tag">双向奔赴</span>{{/if}}</div>
           </div>
           {{/each}}
         </div>

@@ -113,7 +113,7 @@
   .bf-mybar-out { background: #4f7df3; height: 100%; }
   .bf-mybar-in { background: #ef6c57; height: 100%; }
   .empty-tip { font-size: 12px; color: #94a3b8; text-align: center; padding: 18px 0; }
-  .footer { margin-top: 14px; display: flex; justify-content: space-between; font-size: 11.5px; color: #94a3b8; padding: 0 6px; }
+  .footer { margin-top: 14px; display: flex; justify-content: center; font-size: 11.5px; color: #94a3b8; padding: 0 6px; }
 </style>
 <style>body { zoom: 2; transform-origin: 0 0; }</style>
 </head>
@@ -151,7 +151,7 @@
         </svg>
         <span>色 B</span>
         <span style="color:#cbd5e1;">|</span>
-        <span>端点色对应头像主题色 · 端越粗、占色越长 = 主动 @ 越频繁</span>
+        <span>连线两端，较粗的、颜色侵占更多的一端，对应主动发起at更多的一方</span>
       </div>
       <div class="fallback-panel" id="fallback-panel">
         <div class="fallback-title">当前时间范围内互动成员较少，已切换为简洁榜单</div>
@@ -163,19 +163,17 @@
     <div class="bottom-grid">
       <div class="sub-card">
         <div class="sec-head">
-          <div class="sec-title" id="cp-title">最强互关 CP</div>
-          <span class="sec-hint">左右柱长代表双方主动 @ 次数</span>
+          <div class="sec-title" id="cp-title">模范CP</div>
         </div>
         <div class="cp-list" id="board-mutual"></div>
       </div>
       <div class="sub-card">
         <div class="sec-head">
-          <div class="sec-title" id="bf-title">互动画像：主动 @ vs 被 @</div>
-          <span class="sec-hint" id="bf-hint">Top 8 活跃成员</span>
+          <div class="sec-title" id="bf-title">互动画像</div>
         </div>
         <div class="bf-legend">
-          <span style="color:#4f7df3;" id="bf-legend-left">◀ 主动 @ (out)</span>
-          <span style="color:#ef6c57;" id="bf-legend-right">被 @ (in) ▶</span>
+          <span style="color:#4f7df3;" id="bf-legend-left">主动out</span>
+          <span style="color:#ef6c57;" id="bf-legend-right">被in</span>
         </div>
         <div class="bf-list" id="board-butterfly"></div>
       </div>
@@ -184,7 +182,6 @@
 
   <div class="footer">
     <span>{{footer}}</span>
-    <span>数据来源：群聊 @ 及回复行为统计</span>
   </div>
 
   <!-- 安全数据桥接层：由 art-template 转义，防止特殊字符破坏内联 JS -->
