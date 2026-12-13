@@ -1,4 +1,4 @@
-
+﻿
 # 此文件是 kh-plugin 的默认配置模板，会随插件版本更新。
 # 如需自定义，请在同目录 config.yaml 中仅填写需要覆盖的字段。
 # config.yaml 未定义的字段将自动使用本文件中的默认值。
@@ -176,5 +176,5 @@ messageStatsRollup: false  # 开启后按群及成员长期保留每日指标
 messageStatsHourlyDays: 180
 messageStatsBackfillDays: 0  # 0 表示补到指标保留期下界
 messageStatsAutoBackfillDays: 30  # 自动补录回溯天数；初始默认 30 天，0 表示沿用上面的默认回溯天数
-messageStatsBackfill: 'manual'  # manual 主人手动补录（默认），on 自动补录，off 禁用
+messageStatsBackfill: 'recent'  # manual 仅手动，recent 自动补近期小空洞（默认，最近24h/单段≤3h），on 自动补全部，off 禁用
 messageStatsRelationMembers: 15  # 关系网默认展示人数（3-60），可在 #kh关系图 后加数字临时指定

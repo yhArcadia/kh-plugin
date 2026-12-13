@@ -1,4 +1,4 @@
-/*
+﻿/*
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-09-01 19:25:44
  * @LastEditors: 渔火Arcadia
@@ -39,7 +39,7 @@ export default [
     componentProps: { min: 0, precision: 0 }, bottomHelpMessage: '0 表示采用指标保留期。'
   }, {
     field: 'messageStatsBackfill', label: '历史补录模式', component: 'Select',
-    componentProps: { options: [{ label: '仅手动', value: 'manual' }, { label: '自动', value: 'on' }, { label: '关闭', value: 'off' }] }
+    componentProps: { options: [{ label: '仅手动', value: 'manual' }, { label: '自动补近期小空洞', value: 'recent' }, { label: '自动补全部', value: 'on' }, { label: '关闭', value: 'off' }] }
   }, {
     field: 'messageStatsRelationMembers', label: '关系网默认人数', component: 'InputNumber',
     componentProps: { min: 3, max: 60, precision: 0 }, bottomHelpMessage: '默认 15；群内发送 #kh关系图 时可在指令后加数字临时指定。'

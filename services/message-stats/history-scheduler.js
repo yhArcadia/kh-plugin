@@ -1,4 +1,4 @@
-/*
+﻿/*
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-11-30 20:40:36
  * @LastEditors: 渔火Arcadia
@@ -12,10 +12,14 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { canRetainText } from './event.js';
 import { backfillCoverage, isBackfillRunning } from './backfill.js';
+import { coverageRows, gapsFor } from './coverage.js';
 import { getGroupName } from '../../utils/group-name.js';
 import { initHistoryGuard, startRound, isCooling, isBlocked, historyDelay, fail as failGroup } from './history-guard.js';
 
 const ROUND_BUDGET_MS = 20 * 60000;
+// 「近期小空洞」自动补录：只看最近 24 小时、单段不超过 3 小时的洞
+const RECENT_WINDOW_SEC = 24 * 3600;
+const RECENT_MAX_GAP_SEC = 3 * 3600;
 
 export function scheduleBackfill(bot, recorder, pause = delay) {
   let active = false, stopped = false, booted = false;
@@ -60,8 +64,10 @@ export function scheduleBackfill(bot, recorder, pause = delay) {
     queue.push(gid);
     recorder.store.saveAutoQueue(queue);
   }
+  const recentMode = () => config.messageStatsBackfill === 'recent';
+  const autoMode = () => config.messageStatsBackfill === 'on' || recentMode();
   async function round() {
-    if (stopped || !booted || active || config.messageStatsBackfill !== 'on' || isCooling()) return;
+    if (stopped || !booted || active || !autoMode() || isCooling()) return;
     if (isBackfillRunning()) { recorder.info('自动发言补录跳过：已有补录任务'); return; }
     active = true;
     try {
@@ -70,7 +76,7 @@ export function scheduleBackfill(bot, recorder, pause = delay) {
       const deadline = Date.now() + ROUND_BUDGET_MS;
       const seen = new Set();
       let handled = 0, busy = false, skippedBusy = 0;
-      while (!stopped && !isCooling() && config.messageStatsBackfill === 'on' && Date.now() < deadline) {
+      while (!stopped && !isCooling() && autoMode() && Date.now() < deadline) {
         const available = groups().filter(state => permitted(state.gid) && !isBlocked(state.gid));
         if (!available.length) break;
         const byId = new Map(available.map(state => [state.gid, state]));
@@ -80,18 +86,31 @@ export function scheduleBackfill(bot, recorder, pause = delay) {
         const state = byId.get(gid);
         seen.add(gid);
         const { self, resume } = state;
+        const nowSec = Math.floor(Date.now() / 1000);
+        const recent = recentMode();
+        // 近期小空洞模式：先便宜地判一下这个群有没有符合条件的洞，没有就跳过，避免无谓请求
+        if (recent) {
+          const quick = gapsFor(nowSec - RECENT_WINDOW_SEC, nowSec, coverageRows(recorder.store, gid, 'metrics', nowSec));
+          const small = quick.some(gap => gap.to - gap.from <= RECENT_MAX_GAP_SEC);
+          if (!small) continue;
+        }
         const configuredAutoDays = Number(config.messageStatsAutoBackfillDays);
         const fallbackDays = Number(config.messageStatsBackfillDays);
         const targetDays = configuredAutoDays > 0 ? configuredAutoDays :
           (fallbackDays > 0 ? fallbackDays : config.messageStatsRetentionDays);
-        const days = Math.min(targetDays, config.messageStatsRetentionDays);
+        const days = recent ? 1 : Math.min(targetDays, config.messageStatsRetentionDays);
         const group = bot[self]?.pickGroup(gid) ?? bot.pickGroup(gid);
-        recorder.info('自动发言补录开始：群 ' + getGroupName(gid) + '(' + gid + ')，回溯 ' + days +
-          ' 天，固定在当前群连续翻页');
+        recorder.info('自动发言补录开始：群 ' + getGroupName(gid) + '(' + gid + ')' +
+          (recent ? '，近期小空洞（最近 24 小时，单段 ≤3 小时）' : '，回溯 ' + days + ' 天，固定在当前群连续翻页'));
         try {
           if (!group) throw new Error('协议端未返回群对象');
+          const gapSince = nowSec - RECENT_WINDOW_SEC;
           await backfillCoverage(recorder, group, gid, self, days, pause,
-            { maxPages: 200, minFrom: resume, sessionMinutes: 20,
+            { maxPages: recent ? 50 : 200,
+              minFrom: recent ? Math.max(Number(resume) || 0, gapSince) : resume,
+              sessionMinutes: recent ? 10 : 20,
+              gapSince: recent ? gapSince : 0,
+              maxGapSeconds: recent ? RECENT_MAX_GAP_SEC : 0,
               alive: () => { const ws = bot[self]?.ws; return !ws || ws.readyState === 1; } });
         } catch (err) {
           if (err?.code === 'BACKFILL_BUSY') {
@@ -109,7 +128,7 @@ export function scheduleBackfill(bot, recorder, pause = delay) {
           if (!busy) { moveToEnd(gid); handled++; }
         }
         if (busy) break;
-        if (Date.now() < deadline && !isCooling() && config.messageStatsBackfill === 'on') {
+        if (Date.now() < deadline && !isCooling() && autoMode()) {
           await pause(historyDelay());
         }
       }
@@ -118,14 +137,19 @@ export function scheduleBackfill(bot, recorder, pause = delay) {
     } catch (err) { recorder.log('自动发言补录中断', err); }
     finally { active = false; }
   }
-  const boot = setTimeout(() => { booted = true; observe(); void round(); }, 120_000).unref();
-  const timer = setInterval(round, 1800000).unref();
+  // 两个固定节奏：full 每 30 分钟，recent 每 10 分钟；各自按当前档位判断是否真的跑
+  const fullTimer = setInterval(() => { if (config.messageStatsBackfill === 'on') void round(); }, 30 * 60000);
+  const recentTimer = setInterval(() => { if (recentMode()) void round(); }, 10 * 60000);
+  if (fullTimer.unref) fullTimer.unref();
+  if (recentTimer.unref) recentTimer.unref();
+  const boot = setTimeout(() => { booted = true; observe(); void round(); }, 120_000);
+  if (boot.unref) boot.unref();
   const changed = () => { observe(); void round(); };
   bot.on('connect', round);
   bot.on('kh.messageStatsConfigChanged', changed);
   return () => {
     stopped = true;
-    clearTimeout(boot); clearInterval(timer);
+    clearTimeout(boot); clearInterval(fullTimer); clearInterval(recentTimer);
     bot.off('connect', round); bot.off('kh.messageStatsConfigChanged', changed);
   };
 }

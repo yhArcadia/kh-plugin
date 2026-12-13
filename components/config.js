@@ -1,4 +1,4 @@
-/*
+﻿/*
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-08-12 18:26:02
  * @LastEditors: 渔火Arcadia
@@ -73,7 +73,7 @@ export const defaultConfig = Object.freeze({
   messageStatsHourlyDays: 180,
   messageStatsBackfillDays: 0,
   messageStatsAutoBackfillDays: 30,
-  messageStatsBackfill: 'manual',
+  messageStatsBackfill: 'recent',
   messageStatsRelationMembers: 15,
   linkedGroups: [],
   maxSaveLength: 100,
@@ -153,7 +153,7 @@ export function normalizeStatsConfig(config) {
   if (typeof config.messageStatsRollup !== 'boolean' || !Number.isSafeInteger(config.messageStatsHourlyDays) || config.messageStatsHourlyDays < 1) throw Error('长期趋势配置无效');
   if (!Number.isSafeInteger(config.messageStatsBackfillDays) || config.messageStatsBackfillDays < 0) throw new Error('补录天数须为非负整数');
   if (!Number.isSafeInteger(config.messageStatsAutoBackfillDays) || config.messageStatsAutoBackfillDays < 0) throw new Error('自动补录天数须为非负整数');
-  if (!['off', 'manual', 'on'].includes(config.messageStatsBackfill)) throw new Error('补录模式无效');
+  if (!['off', 'manual', 'recent', 'on'].includes(config.messageStatsBackfill)) throw new Error('补录模式无效');
   if (!Number.isSafeInteger(config.messageStatsRelationMembers) || config.messageStatsRelationMembers < 3 || config.messageStatsRelationMembers > 60) throw new Error('关系网默认人数须在 3 到 60 之间');
   if (!['off', 'admin', 'master', 'all'].includes(messageStatsOthersDetail)) throw new Error('无效的他人统计查询权限');
   if (!Array.isArray(messageStatsTextGroups) || messageStatsTextGroups.some(id =>

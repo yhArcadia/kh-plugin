@@ -1,4 +1,4 @@
-﻿/*
+/*
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-11-30 20:40:36
  * @LastEditors: 渔火Arcadia
@@ -305,7 +305,23 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
     const metricsGaps = gapsFor(metricsFrom, now, coverageRows(recorder.store, gidNumber, 'metrics', now));
     const textGaps = retainText ? gapsFor(textFrom, now, coverageRows(recorder.store, gidNumber, 'text', now)) : [];
     let gaps = unionGaps(metricsGaps, textGaps).sort((a, b) => b.to - a.to);
+    // 自动补录“近期小空洞”模式：只处理窗口内、且时长不超过上限的洞；
+    // 大洞/旧洞跳过，留给主人手动 #kh补录N天。
+    const gapSince = Number.isSafeInteger(options.gapSince) ? options.gapSince : 0;
+    const maxGapSeconds = Number.isSafeInteger(options.maxGapSeconds) && options.maxGapSeconds > 0 ? options.maxGapSeconds : 0;
+    let skippedGaps = 0;
+    if (gapSince > 0 || maxGapSeconds > 0) {
+      gaps = gaps.filter(gap => {
+        if (gapSince > 0 && gap.to < gapSince) return false;
+        if (maxGapSeconds > 0 && gap.to - gap.from > maxGapSeconds) return false;
+        return true;
+      });
+      skippedGaps = unionGaps(metricsGaps, textGaps).length - gaps.length;
+    }
     if (!gaps.length) {
+      if (skippedGaps > 0) {
+        return '没有需要自动补录的近期小空洞（跳过 ' + skippedGaps + ' 段过大或过旧的空洞，可用 #kh补录N天 手动补）';
+      }
       return '目标范围已全部覆盖（' + new Date(metricsFrom * 1000).toLocaleString('zh-CN') + ' 至 ' +
         new Date(now * 1000).toLocaleString('zh-CN') + '），无需补录';
     }
