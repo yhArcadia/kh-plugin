@@ -1,4 +1,4 @@
-/*
+﻿/*
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-08-09 19:36:23
  * @LastEditors: 渔火Arcadia
@@ -11,8 +11,14 @@
 
 import { getPluginVersion } from './plugin-version.js';
 
-const subVersion = 26
-const subMark = subVersion < 1 ? '' : String.fromCharCode(97 + subVersion - 1)
+const subVersion = 27
+function subVersionMark(value) {
+    if (value < 1) return '';
+    let n = value - 1, mark = '';
+    do { mark = String.fromCharCode(97 + (n % 26)) + mark; n = Math.floor(n / 26); } while (n > 0);
+    return mark;
+}
+const subMark = subVersionMark(subVersion)
 const PREFIX = `[kh-plugin ${getPluginVersion()}${subMark}]`;
 
 function write(level, ...args) {
