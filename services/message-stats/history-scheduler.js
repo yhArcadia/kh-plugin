@@ -17,9 +17,8 @@ import { getGroupName } from '../../utils/group-name.js';
 import { initHistoryGuard, startRound, isCooling, isBlocked, historyDelay, fail as failGroup } from './history-guard.js';
 
 const ROUND_BUDGET_MS = 20 * 60000;
-// 「近期小空洞」自动补录：只看最近 24 小时、单段不超过 3 小时的洞
-const RECENT_WINDOW_SEC = 24 * 3600;
-const RECENT_MAX_GAP_SEC = 3 * 3600;
+// 「近期空洞」自动补录：只看最近 3 天内的洞（不限制单段长度，大洞仍建议手动）
+const RECENT_WINDOW_SEC = 3 * 86400;
 
 export function scheduleBackfill(bot, recorder, pause = delay) {
   let active = false, stopped = false, booted = false;
@@ -91,8 +90,7 @@ export function scheduleBackfill(bot, recorder, pause = delay) {
         // 近期小空洞模式：先便宜地判一下这个群有没有符合条件的洞，没有就跳过，避免无谓请求
         if (recent) {
           const quick = gapsFor(nowSec - RECENT_WINDOW_SEC, nowSec, coverageRows(recorder.store, gid, 'metrics', nowSec));
-          const small = quick.some(gap => gap.to - gap.from <= RECENT_MAX_GAP_SEC);
-          if (!small) continue;
+          if (!quick.length) continue;
         }
         const configuredAutoDays = Number(config.messageStatsAutoBackfillDays);
         const fallbackDays = Number(config.messageStatsBackfillDays);
@@ -101,7 +99,7 @@ export function scheduleBackfill(bot, recorder, pause = delay) {
         const days = recent ? 1 : Math.min(targetDays, config.messageStatsRetentionDays);
         const group = bot[self]?.pickGroup(gid) ?? bot.pickGroup(gid);
         recorder.info('自动发言补录开始：群 ' + getGroupName(gid) + '(' + gid + ')' +
-          (recent ? '，近期小空洞（最近 24 小时，单段 ≤3 小时）' : '，回溯 ' + days + ' 天，固定在当前群连续翻页'));
+          (recent ? '，近期空洞（最近 3 天）' : '，回溯 ' + days + ' 天，固定在当前群连续翻页'));
         try {
           if (!group) throw new Error('协议端未返回群对象');
           const gapSince = nowSec - RECENT_WINDOW_SEC;
@@ -110,7 +108,6 @@ export function scheduleBackfill(bot, recorder, pause = delay) {
               minFrom: recent ? Math.max(Number(resume) || 0, gapSince) : resume,
               sessionMinutes: recent ? 10 : 20,
               gapSince: recent ? gapSince : 0,
-              maxGapSeconds: recent ? RECENT_MAX_GAP_SEC : 0,
               alive: () => { const ws = bot[self]?.ws; return !ws || ws.readyState === 1; } });
         } catch (err) {
           if (err?.code === 'BACKFILL_BUSY') {

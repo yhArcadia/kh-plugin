@@ -1,0 +1,364 @@
+
+<!doctype html>
+<html lang="zh-CN">
+
+<head>
+  <meta charset="UTF-8" />
+  <title>kh-plugin 空洞检查</title>
+  <style>{{@khFontCss}}</style>
+  <style>
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background: #eef3f8;
+      color: #263548;
+      font-family: "Helvetica Neue", Helvetica, "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+      -webkit-font-smoothing: antialiased;
+      transform-origin: 0 0;
+    }
+
+    .container {
+      width: 800px;
+      margin: 0 auto;
+      padding: 22px 24px 24px;
+      background: #eef3f8;
+    }
+
+    .header {
+      padding: 24px 26px 22px;
+      border: 1px solid #dce6f0;
+      border-radius: 16px 16px 0 0;
+      background: #fff;
+      box-shadow: 0 8px 24px rgba(48, 72, 96, .08);
+    }
+
+    .eyebrow {
+      margin: 0 0 6px;
+      color: #7192b3;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 1.4px;
+      text-transform: uppercase;
+    }
+
+    .title {
+      margin: 0;
+      font-size: 29px;
+      line-height: 1.25;
+      font-weight: 750;
+    }
+
+    .subtitle {
+      margin: 9px 0 0;
+      color: #7d8da1;
+      font-size: 15px;
+      line-height: 1.5;
+    }
+
+    .content {
+      padding: 16px 20px 18px;
+      border: 1px solid #dce6f0;
+      border-top: 0;
+      border-radius: 0 0 16px 16px;
+      background: rgba(255, 255, 255, .62);
+      box-shadow: 0 8px 24px rgba(48, 72, 96, .08);
+    }
+
+    .chips {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+    }
+
+    .chip {
+      padding: 12px 14px;
+      border: 1px solid #dce6f0;
+      border-radius: 12px;
+      background: #fff;
+    }
+
+    .chip .k {
+      color: #7d8da1;
+      font-size: 12.5px;
+    }
+
+    .chip .v {
+      margin-top: 4px;
+      color: #263548;
+      font-size: 21px;
+      font-weight: 750;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .chip.warn .v {
+      color: #d9534f;
+    }
+
+    .panel {
+      margin-top: 12px;
+      padding: 14px 16px;
+      border: 1px solid #dce6f0;
+      border-radius: 12px;
+      background: #fff;
+    }
+
+    .panel-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: #365f8b;
+      font-size: 15px;
+      font-weight: 750;
+    }
+
+    .panel-title .hint {
+      color: #93a7bd;
+      font-size: 12px;
+      font-weight: 400;
+    }
+
+    .track {
+      position: relative;
+      height: 20px;
+      margin-top: 12px;
+      overflow: hidden;
+      border-radius: 10px;
+      background: #edf2f7;
+    }
+
+    .bar {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+    }
+
+    .bar.cover {
+      background: #6fa8dc;
+    }
+
+    .bar.gap {
+      background: #ef6c57;
+    }
+
+    .axis {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 7px;
+      color: #93a7bd;
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .legend {
+      display: flex;
+      gap: 16px;
+      margin-top: 8px;
+      color: #7d8da1;
+      font-size: 12px;
+    }
+
+    .legend i {
+      display: inline-block;
+      width: 9px;
+      height: 9px;
+      margin-right: 5px;
+      border-radius: 2px;
+    }
+
+    .days {
+      display: flex;
+      gap: 8px;
+      margin-top: 4px;
+    }
+
+    .day {
+      flex: 1;
+      min-width: 0;
+      padding: 9px 9px 8px;
+      border: 1px solid #e3ecf5;
+      border-radius: 10px;
+      background: #fbfdff;
+    }
+
+    .day .date {
+      color: #405166;
+      font-size: 12.5px;
+      font-weight: 700;
+    }
+
+    .day .rate {
+      margin-top: 3px;
+      color: #7d8da1;
+      font-size: 11.5px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .day .mini {
+      height: 6px;
+      margin-top: 6px;
+      overflow: hidden;
+      border-radius: 3px;
+      background: #e6edf5;
+    }
+
+    .day .mini i {
+      display: block;
+      height: 100%;
+      background: #6fa8dc;
+    }
+
+    .day.has-gap .rate {
+      color: #d9534f;
+    }
+
+    .gap-list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .gap-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 4px;
+      border-bottom: 1px dashed #e6edf5;
+      font-size: 13.5px;
+    }
+
+    .gap-item:last-child {
+      border-bottom: 0;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      flex: 0 0 8px;
+      border-radius: 50%;
+      background: #ef6c57;
+    }
+
+    .gap-when {
+      flex: 1;
+      color: #405166;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .gap-meta {
+      color: #93a7bd;
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .empty {
+      padding: 18px 4px 6px;
+      color: #4a8f6b;
+      font-size: 14px;
+      text-align: center;
+    }
+
+    .note {
+      margin-top: 12px;
+      padding: 10px 14px;
+      border: 1px dashed #cfdcea;
+      border-radius: 10px;
+      background: #f6f9fd;
+      color: #8496ab;
+      font-size: 12.5px;
+      line-height: 1.6;
+    }
+
+    .footer {
+      margin: 0 -20px -18px;
+      padding: 12px 20px 13px;
+      border-top: 1px solid #dbe4ee;
+      color: #7b8ba0;
+      font-size: 14px;
+      line-height: 1.35;
+      text-align: center;
+    }
+  </style>
+</head>
+
+<body style="{{bodyScale}}">
+  <div class="container">
+    <header class="header">
+      <p class="eyebrow">kh-plugin · 数据覆盖检查</p>
+      <h1 class="title">空洞检查</h1>
+      <p class="subtitle">{{groupName}}（{{groupId}}）· 最近 {{days}} 天 · {{rangeText}}</p>
+    </header>
+    <main class="content">
+      <div class="chips">
+        <div class="chip">
+          <div class="k">覆盖率</div>
+          <div class="v">{{coverageText}}</div>
+        </div>
+        <div class="chip {{if gapCount}}warn{{/if}}">
+          <div class="k">空洞段数</div>
+          <div class="v">{{gapCount}}</div>
+        </div>
+        <div class="chip">
+          <div class="k">空洞合计</div>
+          <div class="v">{{gapTotalText}}</div>
+        </div>
+        <div class="chip">
+          <div class="k">最长空洞</div>
+          <div class="v">{{maxGapText}}</div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title"><span>覆盖时间轴</span><span class="hint">蓝 = 已覆盖，红 = 空洞</span></div>
+        <div class="track">
+          {{each bars bar}}<span class="bar {{bar.kind}}" style="left:{{bar.left}}%;width:{{bar.width}}%"></span>{{/each}}
+        </div>
+        <div class="axis"><span>{{rangeText}}</span></div>
+        <div class="legend">
+          <span><i style="background:#6fa8dc"></i>已覆盖</span>
+          <span><i style="background:#ef6c57"></i>空洞</span>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title"><span>逐日覆盖</span><span class="hint">百分比为该日已覆盖时长</span></div>
+        <div class="days">
+          {{each dayRows day}}
+          <div class="day {{if day.gaps}}has-gap{{/if}}">
+            <div class="date">{{day.label}}</div>
+            <div class="rate">覆盖 {{day.coverage}}%{{if day.gaps}} · {{day.gaps}} 段{{/if}}</div>
+            <div class="mini"><i style="width:{{day.coverage}}%"></i></div>
+          </div>
+          {{/each}}
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title"><span>空洞明细</span><span class="hint">{{if gapCount}}按持续时间从长到短{{/if}}</span></div>
+        {{if gaps.length}}
+        <ul class="gap-list">
+          {{each gaps gap}}
+          <li class="gap-item">
+            <span class="dot"></span>
+            <span class="gap-when">{{gap.when}}</span>
+            <span class="gap-meta">{{gap.duration}} · 期间 {{gap.messages}} 条消息</span>
+          </li>
+          {{/each}}
+        </ul>
+        {{if moreGapText}}<div class="axis">{{moreGapText}}</div>{{/if}}
+        {{else}}
+        <div class="empty">这段时间没有空洞，覆盖完整。</div>
+        {{/if}}
+      </div>
+
+      <div class="note">{{autoNote}}</div>
+    </main>
+    <div class="footer">{{footer}}</div>
+  </div>
+</body>
+
+</html>

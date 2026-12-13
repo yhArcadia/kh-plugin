@@ -1,4 +1,4 @@
-/*
+﻿/*
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-11-30 20:13:11
  * @LastEditors: 渔火Arcadia
@@ -29,6 +29,7 @@ import { currentRecorder, readStats } from '../services/message-stats/listener.j
 import { pluginFooter } from '../utils/footer.js';
 import { canQueryMember } from '../utils/permission-policy.js';
 import { addBotAccounts, removeBotAccounts, manualBots } from '../services/message-stats/bots.js';
+import { buildGapReport } from '../services/message-stats/gap-report.js';
 
 
 
@@ -129,6 +130,7 @@ export class MessageStats extends plugin {
         { reg: '^#?(?:kh)?(?:添加人机|加入人机|人机添加)(?:\\s|$)', fnc: 'addBots' },
         { reg: '^#?(?:kh)?(?:移除人机|人机移除)(?:\\s|$)', fnc: 'removeBots' },
         { reg: '^#?(?:kh)?(?:查看人机|人机列表)$', fnc: 'viewBots' },
+        { reg: '^#?(?:kh)?空洞(?:\\s|$)', fnc: 'gapView' },
         { reg: '^#kh补录(?:\\s*\\d+天)?$', fnc: 'backfill' },
         { reg: '^#kh(?:备份$|清理过期统计$|清空正文(?:\\s*确认)?$|导出发言(?:\\s|$))', fnc: 'maintain' }]
     });
@@ -469,6 +471,34 @@ export class MessageStats extends plugin {
       });
     } catch (err) { log.w('人机名单渲染失败', err); }
     await e.reply(image || '人机名单渲染失败，请稍后再试');
+    return true;
+  }
+
+  async gapView(e) {
+    const recorder = currentRecorder();
+    if (!recorder || recorder.phase !== '就绪' || !recorder.store) {
+      await e.reply('发言统计库未就绪，请稍后再试');
+      return true;
+    }
+    const gid = Number(e.group_id);
+    if (!Number.isSafeInteger(gid) || gid <= 0) { await e.reply('请在群内使用空洞检查'); return true; }
+    const matched = String(e.msg ?? '').match(/(\d+)\s*天/);
+    const days = Math.min(60, Math.max(1, matched ? Number(matched[1]) : 3));
+    const modeText = config.messageStatsBackfill === 'recent'
+      ? '自动补录：最近 3 天内的空洞，每 10 分钟检查一次'
+      : config.messageStatsBackfill === 'on' ? '自动补录：全量模式（30 分钟一轮）'
+        : '自动补录已关闭，空洞需要手动 #kh补录N天';
+    let image = null;
+    try {
+      const report = buildGapReport(recorder.store, gid, { days });
+      image = await screenshot('gaps', randomUUID(), {
+        ...report.fields,
+        groupName: getGroupName(gid),
+        autoNote: modeText,
+        footer: pluginFooter(), bodyScale: bodyScale(config.renderScale), imgType: 'png'
+      });
+    } catch (err) { log.w('空洞检查渲染失败', err); }
+    await e.reply(image || '空洞检查渲染失败，请稍后再试');
     return true;
   }
 
