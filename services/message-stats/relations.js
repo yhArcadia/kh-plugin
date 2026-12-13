@@ -1,4 +1,4 @@
-/*
+﻿/*
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-12-11 23:26:20
  * @LastEditors: 渔火Arcadia
@@ -122,39 +122,6 @@ export function buildRelationBoard(store, gid, start, end, { me = null, limit = 
     };
   }
   return { total, people: all.length, edges: pairs.size, kinds, topTargets, topSenders, topEdges, mutual: mutual.slice(0, limit), mine };
-}
-
-export function formatRelationBoard(board, { mine = null, range = '30天' } = {}, title = '群友互动关系') {
-  const lines = [title + ' · ' + range];
-  if (!board.total) {
-    lines.push('这段时间没有 @ 或回复记录');
-    return lines.join('\n');
-  }
-  lines.push('共 ' + board.total + ' 次互动（@ ' + (board.kinds.at || 0) + ' · 回复 ' + (board.kinds.reply || 0) + '）· ' +
-    board.people + ' 人参与');
-  const block = (label, items, unit = '次') => {
-    if (!items.length) return;
-    lines.push(label + '：' + items.slice(0, 5).map((item, index) =>
-      (index + 1) + '. ' + item.name + ' ' + item.n + unit).join(' · '));
-  };
-  if (board.mine) {
-    block('@/回复我最多', board.mine.received);
-    block('我最常互动', board.mine.sent);
-    if (board.mine.mutual.length) {
-      lines.push('互相关注：' + board.mine.mutual.slice(0, 3).map(item =>
-        item.name + '（我→TA ' + item.mine + ' · TA→我 ' + item.theirs + '）').join(' · '));
-    }
-    if (!board.mine.received.length && !board.mine.sent.length) lines.push('这段时间还没有与你相关的 @/回复互动');
-    return lines.join('\n');
-  }
-  block('最受关注', board.topTargets);
-  block('最常互动别人', board.topSenders);
-  if (board.mutual.length) {
-    lines.push('最强的互相 @/回复：' + board.mutual.slice(0, 3).map(item =>
-      item.aName + ' ↔ ' + item.bName + ' ' + item.n + ' 次').join(' · '));
-  }
-  if (!board.topTargets.length) lines.push('这段时间没有 @ 或回复记录');
-  return lines.join('\n');
 }
 
 // 关系网模板数据：节点按互动量取前 N 人，边按方向聚合 @/回复次数。
