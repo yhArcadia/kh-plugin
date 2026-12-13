@@ -73,7 +73,7 @@ export const defaultConfig = Object.freeze({
   messageStatsHourlyDays: 180,
   messageStatsBackfillDays: 0,
   messageStatsAutoBackfillDays: 30,
-  messageStatsBackfill: 'recent',
+  messageStatsBackfill: 'manual',
   messageStatsRelationMembers: 15,
   linkedGroups: [],
   maxSaveLength: 100,
