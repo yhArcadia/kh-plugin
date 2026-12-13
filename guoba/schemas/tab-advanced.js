@@ -45,7 +45,7 @@ export default [
     componentProps: { min: 3, max: 60, precision: 0 }, bottomHelpMessage: '默认 15；群内发送 #kh关系图 时可在指令后加数字临时指定。'
   }, {
     field: 'messageStatsOthersDetail', label: '查看他人发言统计', component: 'Select',
-    componentProps: { options: [{ label: '禁止', value: 'off' }, { label: '群管理和 Bot 主人', value: 'admin' }, { label: '仅 Bot 主人', value: 'master' }] }
+    componentProps: { options: [{ label: '禁止', value: 'off' }, { label: '群管理和 Bot 主人', value: 'admin' }, { label: '仅 Bot 主人', value: 'master' }, { label: '所有人', value: 'all' }] }
   },
   {
     field: 'messageStatsRetentionDays', label: '指标保留天数', component: 'InputNumber',

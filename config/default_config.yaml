@@ -171,7 +171,7 @@ notifyRules:
 messageStatsEnabled: true
 messageStatsRetentionDays: 730
 messageStatsExcludeGroups: []
-messageStatsOthersDetail: admin
+messageStatsOthersDetail: admin  # off 仅自己 / admin 群主、群管与 Bot 主人 / master 仅 Bot 主人 / all 所有人
 messageStatsRollup: false  # 开启后按群及成员长期保留每日指标
 messageStatsHourlyDays: 180
 messageStatsBackfillDays: 0  # 0 表示补到指标保留期下界

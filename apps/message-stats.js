@@ -27,6 +27,7 @@ import { backfillCoverage } from '../services/message-stats/backfill.js';
 import { isFulltextEnabled } from '../services/message-stats/fulltext.js';
 import { currentRecorder, readStats } from '../services/message-stats/listener.js';
 import { pluginFooter } from '../utils/footer.js';
+import { canQueryMember } from '../utils/permission-policy.js';
 
 
 
@@ -74,17 +75,7 @@ function relationRangeText(graph) {
   return '数据区间：' + format(graph.dataFrom) + ' → ' + format(graph.dataTo);
 }
 
-// 查询他人关系网沿用「查看他人发言统计」权限
-function canQueryMember(e, targetId) {
-  if (Number(targetId) === Number(e.user_id)) return true;
-  const policy = config.messageStatsOthersDetail;
-  if (policy === 'master') return e.isMaster === true;
-  if (policy === 'admin') {
-    return e.isMaster === true || e.member?.is_owner === true || e.member?.is_admin === true ||
-      ['owner', 'admin'].includes(e.sender?.role);
-  }
-  return false;
-}
+// 查询他人关系网沿用「查看他人发言统计」权限（判定见 utils/permission-policy.js）
 
 export class MessageStats extends plugin {
   constructor() {
@@ -237,7 +228,7 @@ export class MessageStats extends plugin {
       targets = targets.slice(0, RELATION_MAX_TARGETS);
       await e.reply('一次最多查询 ' + RELATION_MAX_TARGETS + ' 名成员，已按前 ' + RELATION_MAX_TARGETS + ' 名生成');
     }
-    const allowed = targets.filter(id => canQueryMember(e, id));
+    const allowed = targets.filter(id => canQueryMember(e, id, config.messageStatsOthersDetail));
     if (!allowed.length) {
       await e.reply('没有权限查看他人的关系网（可在锅巴调整「查看他人发言统计」权限）');
       return true;
@@ -348,7 +339,7 @@ export class MessageStats extends plugin {
     if (!Number.isSafeInteger(gid) || gid <= 0) { await e.reply('请在群内使用发言统计'); return true; }
     if (!isGroupAllowed(gid, config)) { await e.reply('该群不在插件允许范围'); return true; }
     const targetId = relationTargetIds(e)[0] || Number(e.user_id);
-    if (!canQueryMember(e, targetId)) {
+    if (!canQueryMember(e, targetId, config.messageStatsOthersDetail)) {
       await e.reply('没有权限查看他人的发言统计（可在锅巴调整「查看他人发言统计」权限）');
       return true;
     }

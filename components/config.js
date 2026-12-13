@@ -139,7 +139,7 @@ function normalizeLinkedGroups(value) {
 
 let previousStatsConfig;
 
-function normalizeStatsConfig(config) {
+export function normalizeStatsConfig(config) {
   const { messageStatsEnabled, messageStatsRetentionDays, messageStatsExcludeGroups } = config;
   if (typeof messageStatsEnabled !== 'boolean') throw new Error('messageStatsEnabled 必须为布尔值');
   if (!Number.isSafeInteger(messageStatsRetentionDays) || messageStatsRetentionDays < 1) {
@@ -155,7 +155,7 @@ function normalizeStatsConfig(config) {
   if (!Number.isSafeInteger(config.messageStatsAutoBackfillDays) || config.messageStatsAutoBackfillDays < 0) throw new Error('自动补录天数须为非负整数');
   if (!['off', 'manual', 'on'].includes(config.messageStatsBackfill)) throw new Error('补录模式无效');
   if (!Number.isSafeInteger(config.messageStatsRelationMembers) || config.messageStatsRelationMembers < 3 || config.messageStatsRelationMembers > 60) throw new Error('关系网默认人数须在 3 到 60 之间');
-  if (!['off', 'admin', 'master'].includes(messageStatsOthersDetail)) throw new Error('无效的他人统计查询权限');
+  if (!['off', 'admin', 'master', 'all'].includes(messageStatsOthersDetail)) throw new Error('无效的他人统计查询权限');
   if (!Array.isArray(messageStatsTextGroups) || messageStatsTextGroups.some(id =>
     !/^\d+$/.test(String(id)) || !Number.isSafeInteger(Number(id)) || Number(id) <= 0)) {
     throw new Error('messageStatsTextGroups 必须为有效群号数组');
