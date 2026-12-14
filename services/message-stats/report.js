@@ -114,10 +114,10 @@ function consecutiveDays(dates) {
   return best;
 }
 
-function resolvePeriod(store, gid, days, now) {
+function resolvePeriod(store, gid, days, now, includeIds = []) {
   const todayStart = Math.floor((now + TZ) / DAY) * DAY - TZ;
   if (days) return { start: todayStart - (days - 1) * DAY, end: now + 1, days, all: false };
-  const row = store.read('SELECT MIN(occurred_at) AS minAt FROM messages WHERE group_id=? AND ' + notBotSql('user_id'), [gid])[0];
+  const row = store.read('SELECT MIN(occurred_at) AS minAt FROM messages WHERE group_id=? AND ' + notBotSql('user_id', includeIds), [gid])[0];
   if (!row || !row.minAt) return { start: todayStart, end: now + 1, days: null, all: true, empty: true };
   return { start: Number(row.minAt), end: now + 1, days: null, all: true };
 }
@@ -129,18 +129,18 @@ function loadGroupRows(store, gid, start, end) {
     FROM messages WHERE group_id=? AND occurred_at>=? AND occurred_at<? AND ${notBotSql('user_id')}
     GROUP BY local_date, hour`, [gid, start, end]);
 }
-function loadMemberRows(store, gid, start, end) {
+function loadMemberRows(store, gid, start, end, includeIds = []) {
   return store.read(`SELECT user_id AS id, COUNT(*) AS n, SUM(text_chars) AS chars,
     SUM(image_count + face_count + emoji_count) AS media,
     SUM(at_count + reply_count) AS inter,
     SUM(CASE WHEN local_hour % 100 < 6 THEN 1 ELSE 0 END) AS night,
     SUM(CASE WHEN local_hour % 100 >= 6 AND local_hour % 100 < 9 THEN 1 ELSE 0 END) AS morning
-    FROM messages WHERE group_id=? AND occurred_at>=? AND occurred_at<? AND ${notBotSql('user_id')}
+    FROM messages WHERE group_id=? AND occurred_at>=? AND occurred_at<? AND ${notBotSql('user_id', includeIds)}
     GROUP BY user_id`, [gid, start, end]);
 }
 function loadTypes(store, gid, start, end, userId) {
   const params = [gid, start, end];
-  let sql = 'SELECT primary_type AS type, COUNT(*) AS n FROM messages WHERE group_id=? AND occurred_at>=? AND occurred_at<? AND ' + notBotSql('user_id');
+  let sql = 'SELECT primary_type AS type, COUNT(*) AS n FROM messages WHERE group_id=? AND occurred_at>=? AND occurred_at<? AND ' + notBotSql('user_id', userId ? [userId] : []);
   if (userId) { sql += ' AND user_id=?'; params.push(userId); }
   sql += ' GROUP BY primary_type';
   return store.read(sql, params);
@@ -149,15 +149,15 @@ function loadLengths(store, gid, start, end, userId) {
   const params = [gid, start, end];
   let sql = `SELECT CASE WHEN text_chars<=4 THEN '1-4字' WHEN text_chars<=15 THEN '5-15字'
     WHEN text_chars<=50 THEN '16-50字' ELSE '50字+' END AS label, COUNT(*) AS n
-    FROM messages WHERE group_id=? AND occurred_at>=? AND occurred_at<? AND text_chars>0 AND ${notBotSql('user_id')}`;
+    FROM messages WHERE group_id=? AND occurred_at>=? AND occurred_at<? AND text_chars>0 AND ${notBotSql('user_id', userId ? [userId] : [])}`;
   if (userId) { sql += ' AND user_id=?'; params.push(userId); }
   sql += ' GROUP BY label';
   return store.read(sql, params);
 }
-function loadMentions(store, gid, start, end) {
+function loadMentions(store, gid, start, end, includeIds = []) {
   return store.read(`SELECT user_id, target_id, SUM(n) AS n FROM message_mentions
     WHERE group_id=? AND occurred_at>=? AND occurred_at<? AND target_id>0 AND kind IN ('at','reply')
-      AND ${notBotSql('user_id')} AND ${notBotSql('target_id')}
+      AND ${notBotSql('user_id', includeIds)} AND ${notBotSql('target_id', includeIds)}
     GROUP BY user_id, target_id`, [gid, start, end]);
 }
 function buildTypes(rows, total) {
@@ -409,24 +409,25 @@ function buildTrend(store, gid, period, targetId) {
   const length = period.days * DAY;
   const previousStart = period.start - length;
   const params = [gid, previousStart, period.start];
-  let sql = 'SELECT COUNT(*) AS n FROM messages WHERE group_id=? AND occurred_at>=? AND occurred_at<? AND ' + notBotSql('user_id');
+  let sql = 'SELECT COUNT(*) AS n FROM messages WHERE group_id=? AND occurred_at>=? AND occurred_at<? AND ' + notBotSql('user_id', targetId ? [targetId] : []);
   if (targetId) { sql += ' AND user_id=?'; params.push(targetId); }
   const row = store.read(sql, params)[0];
   const previous = Number(row?.n || 0);
   if (!previous) return null;
-  const current = Number(store.read('SELECT COUNT(*) AS n FROM messages WHERE group_id=? AND occurred_at>=? AND occurred_at<? AND ' + notBotSql('user_id') + (targetId ? ' AND user_id=?' : ''), targetId ? [gid, period.start, period.end, targetId] : [gid, period.start, period.end])[0]?.n || 0);
+  const current = Number(store.read('SELECT COUNT(*) AS n FROM messages WHERE group_id=? AND occurred_at>=? AND occurred_at<? AND ' + notBotSql('user_id', targetId ? [targetId] : []) + (targetId ? ' AND user_id=?' : ''), targetId ? [gid, period.start, period.end, targetId] : [gid, period.start, period.end])[0]?.n || 0);
   const change = Math.round((current - previous) / previous * 100);
   if (!Number.isFinite(change)) return null;
   return (change >= 0 ? '+' : '') + change + '%';
 }
 function buildCommon(store, gid, options, userId) {
   const now = options.now ?? Math.floor(Date.now() / 1000);
-  const period = resolvePeriod(store, gid, options.days, now);
+  const includeIds = userId ? [Number(userId)] : [];
+  const period = resolvePeriod(store, gid, options.days, now, includeIds);
   const intervals = mergeIntervals(store.coverage(gid, 'metrics'));
   const names = store.memberNames(gid) || new Map();
   const groupRows = loadGroupRows(store, gid, period.start, period.end);
-  const memberRows = loadMemberRows(store, gid, period.start, period.end);
-  const mentions = loadMentions(store, gid, period.start, period.end);
+  const memberRows = loadMemberRows(store, gid, period.start, period.end, includeIds);
+  const mentions = loadMentions(store, gid, period.start, period.end, includeIds);
   const totalMessages = groupRows.reduce((sum, row) => sum + (Number(row.n) || 0), 0);
   const totalChars = groupRows.reduce((sum, row) => sum + (Number(row.chars) || 0), 0);
   const totalImages = groupRows.reduce((sum, row) => sum + (Number(row.images) || 0), 0);
@@ -526,7 +527,7 @@ export function buildMemberStats(store, gid, options = {}) {
   const memberRow = memberRowsAll.find(row => row.id === userId) || { id: userId, n: 0, chars: 0, media: 0, inter: 0, night: 0, morning: 0 };
   const memberDayRows = store.read(`SELECT local_date AS date, local_hour % 100 AS hour, COUNT(*) AS n,
     SUM(text_chars) AS chars, SUM(image_count) AS images
-    FROM messages WHERE group_id=? AND user_id=? AND occurred_at>=? AND occurred_at<? AND ${notBotSql('user_id')}
+    FROM messages WHERE group_id=? AND user_id=? AND occurred_at>=? AND occurred_at<? AND ${notBotSql('user_id', [userId])}
     GROUP BY local_date, hour`, [gid, userId, base.period.start, base.period.end]);
   const memberDayMap = buildDayMap(memberDayRows);
   const memberHours = buildHours(memberDayRows);

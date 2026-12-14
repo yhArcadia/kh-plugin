@@ -192,7 +192,7 @@ export function buildFocusGraph(store, gid, start, end, { focus, focuses, limit 
   if (!focusIds.length) throw new Error('目标成员无效');
   const focusSet = new Set(focusIds);
   const names = store.memberNames(gid) || new Map();
-  const rows = store.mentionEdges(gid, start, end) || [];
+  const rows = store.mentionEdges(gid, start, end, { includeIds: focusIds }) || [];
   const directed = new Map();
   for (const row of rows) {
     const from = Number(row.user_id), to = Number(row.target_id), n = Number(row.n) || 0;

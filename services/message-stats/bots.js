@@ -112,11 +112,16 @@ export function isExcludedUin(id) {
 }
 
 // 生成 SQL 过滤片段；列名只来自代码常量，名单 ID 已校验为整数
-export function notBotSql(column) {
+export function notBotSql(column, includeIds = []) {
   const parts = OFFICIAL_BOT_RANGES.map(([low, high]) => column + ' BETWEEN ' + low + ' AND ' + high);
   const ids = manualBotIds();
   if (ids.length) parts.push(column + ' IN (' + ids.join(',') + ')');
-  return 'NOT (' + parts.join(' OR ') + ')';
+  let sql = 'NOT (' + parts.join(' OR ') + ')';
+  // 显式点名查询的人机（如 #发言统计 @机器人）单独放行，只影响这一条查询
+  const include = [...new Set((Array.isArray(includeIds) ? includeIds : [includeIds])
+    .map(Number).filter(id => Number.isSafeInteger(id) && id > 0))];
+  if (include.length) sql = '(' + sql + ' OR ' + column + ' IN (' + include.join(',') + '))';
+  return sql;
 }
 
 // 名单签名：词云缓存键要用，名单变化后缓存自动失效

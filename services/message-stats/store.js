@@ -191,10 +191,10 @@ export function openStore(DatabaseSync, filename) {
       AND message_seq IS NOT NULL ORDER BY occurred_at ASC LIMIT 1 OFFSET ?`);
     // 注意：不要在这里预编译。人机名单是运行时变化的，SQL 必须每次现拼，
     // 否则运行期间新加入的机器人要等重启才会被关系网过滤。
-    const mentionEdgeSql = () => `SELECT user_id, target_id, kind, SUM(n) AS n,
+    const mentionEdgeSql = (includeIds = []) => `SELECT user_id, target_id, kind, SUM(n) AS n,
       MIN(occurred_at) AS min_at, MAX(occurred_at) AS max_at FROM message_mentions
       WHERE group_id=? AND occurred_at>=? AND occurred_at<? AND target_id>0 AND kind IN ('at','reply')
-        AND ${notBotSql('user_id')} AND ${notBotSql('target_id')}
+        AND ${notBotSql('user_id', includeIds)} AND ${notBotSql('target_id', includeIds)}
       GROUP BY user_id, target_id, kind`;
     const memberNameRows = db.prepare(`SELECT m.user_id,
       COALESCE(NULLIF(m.latest_card,''), NULLIF(m.latest_nickname,''),
@@ -318,7 +318,7 @@ export function openStore(DatabaseSync, filename) {
       },
       coverage(gid, kind) { return coverageRows.all(gid, kind); },
       read(sql, params = []) { return db.prepare(sql).all(...params).map(row => ({ ...row })); },
-      mentionEdges(gid, from, to) { return db.prepare(mentionEdgeSql()).all(gid, from, to).map(row => ({ ...row })); },
+      mentionEdges(gid, from, to, options = {}) { return db.prepare(mentionEdgeSql(options.includeIds)).all(gid, from, to).map(row => ({ ...row })); },
       memberNames(gid) {
         const names = new Map();
         for (const row of memberNameRows.all(gid)) names.set(Number(row.user_id), row.name);
