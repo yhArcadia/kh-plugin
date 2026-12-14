@@ -1,8 +1,8 @@
 /*
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
- * @Date: 2026-12-01 21:56:25
+ * @Date: 2026-12-09 20:31:53
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-12 18:12:01
+ * @LastEditTime: 2026-12-14 23:06:52
  * @FilePath: /kh-plugin/services/message-stats/history-guard.js
  * @Description: 历史补录保护
  * 
@@ -111,7 +111,8 @@ export function initHistoryGuard(store) {
 }
 
 export function historyDelay() {
-  return 30000 + Math.floor(Math.random() * 4001);
+  // 每页之间等待约 1 分钟（60–65 秒），所有补录共用
+  return 60000 + Math.floor(Math.random() * 5001);
 }
 
 export function isRiskError(err) {
