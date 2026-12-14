@@ -1,7 +1,14 @@
 /*
- * 空洞报告：把 stats_coverage 的覆盖区间转成“时间轴 + 空洞列表”，供 #kh空洞 出图。
- * 只读，不改任何数据。
+ * @Author: 渔火Arcadia  https://github.com/yhArcadia
+ * @Date: 2026-12-13 20:42:59
+ * @LastEditors: 渔火Arcadia
+ * @LastEditTime: 2026-12-14 18:40:13
+ * @FilePath: /kh-plugin/services/message-stats/gap-report.js
+ * @Description: 空洞报告————把 stats_coverage 的覆盖区间转成“时间轴 + 空洞列表”，供 #kh空洞 出图。
+ * 
+ * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
  */
+
 import { coverageRows, gapsFor } from './coverage.js';
 import { formatDuration } from '../../utils/format.js';
 

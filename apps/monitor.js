@@ -1,3 +1,13 @@
+/*
+ * @Author: 渔火Arcadia  https://github.com/yhArcadia
+ * @Date: 2026-12-09 20:31:53
+ * @LastEditors: 渔火Arcadia
+ * @LastEditTime: 2026-12-14 18:31:15
+ * @FilePath: /kh-plugin/apps/monitor.js
+ * @Description: 
+ * 
+ * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
+ */
 import { BaseApp } from '../components/base-app.js';
 import {
     config,

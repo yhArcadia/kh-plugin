@@ -1,3 +1,13 @@
+/*
+ * @Author: 渔火Arcadia  https://github.com/yhArcadia
+ * @Date: 2026-08-28 23:00:47
+ * @LastEditors: 渔火Arcadia
+ * @LastEditTime: 2026-12-14 18:46:49
+ * @FilePath: /kh-plugin/utils/sharp-loader.js
+ * @Description: sharp 加载器
+ * 
+ * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
+ */
 let sharpModulePromise
 
 export async function loadSharp () {

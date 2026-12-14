@@ -1,7 +1,14 @@
 /*
- * 图片统一署名（与 chat / help / version / profile-avatar / rank 模板一致）
- * 格式：Created By <框架名> v<框架版本> & kh-plugin v<插件版本>
+ * @Author: 渔火Arcadia  https://github.com/yhArcadia
+ * @Date: 2026-12-13 16:36:49
+ * @LastEditors: 渔火Arcadia
+ * @LastEditTime: 2026-12-14 18:45:35
+ * @FilePath: /kh-plugin/utils/footer.js
+ * @Description: 图片统一署名
+ * 
+ * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
  */
+
 import cfg from '../../../lib/config/config.js';
 import { getPluginVersion } from './plugin-version.js';
 

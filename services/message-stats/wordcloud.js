@@ -1,4 +1,14 @@
-﻿
+﻿/*
+ * @Author: 渔火Arcadia  https://github.com/yhArcadia
+ * @Date: 2026-12-14 17:39:04
+ * @LastEditors: 渔火Arcadia
+ * @LastEditTime: 2026-12-14 18:43:50
+ * @FilePath: /kh-plugin/services/message-stats/wordcloud.js
+ * @Description: 词云生成
+ * 
+ * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
+ */
+
 import { isFulltextEnabled } from './fulltext.js';
 import { notBotSql, exclusionSignature } from './bots.js';
 import { dictWords, dictSignature } from './wordcloud-dict.js';
@@ -8,7 +18,7 @@ const MAX_TEXTS = 80000;
 const cache = new Map();
 
 // 常见无意义高频词（jieba 分词后仍是实词但没信息量的）
-const STOP_WORDS = new Set((
+const STOP_WORDS = new Set([
   '我们 你们 他们 她们 这个 那个 就是 不是 没有 可以 什么 怎么 这样 那样 一个 现在 今天 感觉 真的 已经 还是 ',
   '因为 所以 但是 如果 然后 时候 自己 知道 觉得 应该 可能 东西 事情 问题 哈哈 哈哈哈 为什么 怎么样 这种 ',
   '那种 这么 那么 一下 一样 起来 出来 过来 进去 你好 谢谢 抱歉 没事 有点 一点 很多 多少 几个 而已 之类 反正 ',
@@ -18,9 +28,10 @@ const STOP_WORDS = new Set((
   '下面 马上 一般 两个 个人 内容 判定 核实 事实 ',
   '主张 结果 查收 给你 给我 好像 容易 不用 不了 甚至 我去 好像 真的 可能 应该 知道 觉得 东西 事情 问题 ',
   '情况 方式 方法 部分 地方 时候 目前 以后 以前 现在 今天 明天 昨天 晚上 早上 中午 下午 ',
+  '全部 直接 一下 时候 记得 应该 知道 已经 好像 分钟 自己 时间 小时 今天 之前 万次 天天 出来 东西 多少 然后 可能 里面 不用 开始 一天 哪里 大家 围着',
   '游玩 生活 ',
   '群里 员 '
-).split(/\s+/));
+].join(' ').split(/\s+/));
 
 // 群聊常见黑话/游戏词，配合群友名片一起注入 jieba 自定义词典
 const EXTRA_WORDS = [
@@ -32,7 +43,7 @@ const EXTRA_WORDS = [
   '服务器', '内存', '显卡', '硬盘', '主板', '装机', '跑分', '散热', '电源', '机箱'
 ];
 
-for (const word of (
+for (const word of [
   '全部 原来 围着 一次 一起 哪里 距离 ',
   '上次 ',
   '关系网 ',
@@ -41,7 +52,7 @@ for (const word of (
   '所以 但是 如果 然后 时候 自己 感觉 今天 一个 什么 怎么 这样 那样 就是 不是 没有 我们 你们 他们 这个 那个 ',
   '一下 一样 起来 出来 过来 进去 你好 谢谢 抱歉 没事 有点 一点 很多 多少 几个 而已 之类 反正 确实 直接 只能 ',
   '还要 不会 不能 不要 需要 好吧 好的 属于 只是 其实 一直 总是 经常 偶尔 必须 一定'
-).split(/\s+/)) STOP_WORDS.add(word);
+].join(' ').split(/\s+/)) STOP_WORDS.add(word);
 
 const BAD_CHARS = new Set('的了是吗么这那就都还也我没在有和你他她它们很太更最把被给让对从到于为以而且却才又再个些种呢吧啊呀哦嗯诶哈哇嘛啦咯噢嘿喂哎唉'.split(''));
 

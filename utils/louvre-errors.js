@@ -1,3 +1,13 @@
+/*
+ * @Author: 渔火Arcadia  https://github.com/yhArcadia
+ * @Date: 2026-10-04 00:03:48
+ * @LastEditors: 渔火Arcadia
+ * @LastEditTime: 2026-12-14 18:46:13
+ * @FilePath: /kh-plugin/utils/louvre-errors.js
+ * @Description: 卢浮宫图片处理错误类
+ * 
+ * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
+ */
 export class LouvreError extends Error {
   constructor(code, message, cause) {
     super(message, { cause });

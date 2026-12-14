@@ -1,3 +1,13 @@
+/*
+ * @Author: 渔火Arcadia  https://github.com/yhArcadia
+ * @Date: 2026-08-12 19:15:58
+ * @LastEditors: 渔火Arcadia
+ * @LastEditTime: 2026-12-14 18:32:10
+ * @FilePath: /kh-plugin/components/plugin-rename-migration.js
+ * @Description: 插件重命名迁移组件。
+ * 
+ * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
+ */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

@@ -1,3 +1,13 @@
+/*
+ * @Author: 渔火Arcadia  https://github.com/yhArcadia
+ * @Date: 2026-08-17 20:43:43
+ * @LastEditors: 渔火Arcadia
+ * @LastEditTime: 2026-12-14 18:45:59
+ * @FilePath: /kh-plugin/utils/image-theme.js
+ * @Description: 图片主题
+ * 
+ * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
+ */
 import fs from 'node:fs/promises';
 import { loadSharp } from './sharp-loader.js';
 

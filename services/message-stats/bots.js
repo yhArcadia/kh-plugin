@@ -1,5 +1,10 @@
 /*
- * 人机名单（统计排除）
+ * @Author: 渔火Arcadia  https://github.com/yhArcadia
+ * @Date: 2026-12-14 17:39:04
+ * @LastEditors: 渔火Arcadia
+ * @LastEditTime: 2026-12-14 18:38:55
+ * @FilePath: /kh-plugin/services/message-stats/bots.js
+ * @Description: 人机名单（统计排除）
  *
  * 目的：把某些机器人账号从「排名 / 统计 / 关系网 / 词云」里摘掉，
  * 但消息、正文、头像、昵称、资料变化照常记录，其他功能不受影响。
@@ -11,7 +16,10 @@
  *   2) 手动名单（data/message-stats-bots.json，指令维护）
  *
  * 查询侧统一用 notBotSql(column) 过滤；写入侧不做任何拦截。
+ * 
+ * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
  */
+
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
