@@ -34,6 +34,7 @@ import { getHistoryDetailed } from '../components/storage.js';
 import { getGroupName } from '../utils/group-name.js';
 import { encodeRedisUid } from '../utils/uid-encoder.js';
 import { log } from '../utils/logger.js';
+import { plainMemberFields } from '../utils/member-fields.js';
 import { currentRecorder } from '../services/message-stats/listener.js';
 import { canQueryMember } from '../utils/permission-policy.js';
 import { renderMemberStatsImage, renderMemberRelationImage } from '../services/message-stats/showcase.js';
@@ -146,15 +147,15 @@ export class KhQuery extends BaseApp {
                     } catch (error) {
                         log.e(`获取当前群用户(${e.at})的实时信息失败: ${error}`);
                         try {
-                            const fallbackMember = e.group.pickMember(e.at);
-                            if (fallbackMember) {
-                                if (fallbackMember.nickname) {
-                                    member = fallbackMember;
-                                    isHistorical = false;
-                                } else if (fallbackMember.info && fallbackMember.info.nickname) {
-                                    member = fallbackMember.info;
-                                    isHistorical = false;
-                                }
+                            let fallbackMember = e.group.pickMember(e.at);
+                            if (fallbackMember && typeof fallbackMember.then === 'function') fallbackMember = await fallbackMember;
+                            const raw = fallbackMember?.info && !fallbackMember?.nickname && !fallbackMember?.card
+                                ? fallbackMember.info : fallbackMember;
+                            if (raw && (raw.nickname || raw.card)) {
+                                // 不要直接持有成员对象：它可能引用 bot/adapter，导致后续 JSON 序列化循环报错
+                                member = plainMemberFields(raw);
+                                if (!member.user_id) member.user_id = Number(e.at) || e.at;
+                                isHistorical = false;
                             }
                         } catch (fallbackErr) { }
                     }

@@ -19,6 +19,7 @@ import { log } from '../utils/logger.js';
 import { getGroupName } from '../utils/group-name.js';
 import { parseHistory } from '../components/storage.js';
 import { encodeSafeUid, encodeRedisUid } from '../utils/uid-encoder.js';
+import { plainMemberFields } from '../utils/member-fields.js';
 
 export function createMemberUpdater({ redis, config, headsDir }) {
     const recordLocks = globalThis.__whoAreYouMemberRecordLocks ||= new Map();
@@ -164,13 +165,15 @@ export function createMemberUpdater({ redis, config, headsDir }) {
      * }>}{updated：是否执行了更新, history：最终的 history 数组 (无论是否更新)}
      */
     async function processMemberUpdate(member, gid, gname = null) {
+        // 只保留简单字段：协议端返回的成员对象可能带 bot/adapter 等循环引用，直接存/序列化会崩
+        member = plainMemberFields(member);
         const uid = member?.user_id;
         if (!uid) {
             log.w(`(群 ${gname || gid}) 传入的 member 对象缺少 user_id，跳过处理。`, member);
             return { updated: false, history: [] };
         }
         return withMemberLock(gid, uid, async () => {
-            log.d(`检查成员 ${JSON.stringify(member)} 的变更`);
+            log.d(`检查成员 ${uid} 的变更：nickname=${member.nickname || ''} card=${member.card || ''} title=${member.title || ''} role=${member.role || 'member'}`);
             const displayName = member.card || member.nickname || uid;
             let statusMsg = '';
 
@@ -230,7 +233,7 @@ export function createMemberUpdater({ redis, config, headsDir }) {
                         const confirmed = await bot.pickGroup(gid).pickMember(uid).getInfo(true);
                         if (confirmed) {
                             log.i(`用户 ${uid} 群名片/昵称疑似变更，做二次确认，缓存card=[${member.card}] 实际最新card=[${confirmed.card}] 缓存nickname=[${member.nickname}] shiji最新nickname=[${confirmed.nickname}]`);
-                            member = confirmed;
+                            member = plainMemberFields(confirmed);
                         }
                     }
                 } catch (e) {

@@ -120,7 +120,7 @@ export function registerMessageStats(bot, options) {
       const previous = seenBot.get(gid);
       if (previous && previous !== self && !warned.has(gid)) {
         warned.add(gid);
-        options.log('群 ' + gid + ' 已从不同账号收到消息，请核对重复统计风险');
+        options.log('群 ' + gid + ' 已从不同账号收到消息（' + previous + ' / ' + self + '），请核对重复统计风险；建议统计只保留一个账号');
       }
       seenBot.set(gid, self);
     }

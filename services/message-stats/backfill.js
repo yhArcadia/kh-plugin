@@ -250,7 +250,7 @@ export async function backfillGroup(recorder, group, gid, self, days, pause = wa
         if (row?.message_id != null) rows.push(row);
         else if (row) skipped++;
       }
-      if (history.length && nextOrder === Infinity) throw new Error('历史页没有可用的分页锚点，已保留断点');
+      if (history.length && nextOrder === Infinity) throw new Error('历史页没有可用的分页锚点（当前协议端未返回 message_seq/real_seq），已保留断点');
       const onlyAnchor = history.length === 1 && next === seq && nextOrder === before;
       if (history.length && !onlyAnchor && nextOrder >= before) throw new Error('历史页没有更早的群序号，已保留断点（上一页 ' + before + '，本页 ' + nextOrder + '）');
       const done = history.length === 0 || oldest < lower || nextOrder === 1 || onlyAnchor;
@@ -349,7 +349,7 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
     };
     recorder.info('覆盖补录开始：群 ' + getGroupName(gid) + '(' + gid + ')，目标 ' + days + ' 天，待补 ' +
       gaps.length + ' 段，单轮上限 ' + sessionMinutes + ' 分钟');
-    let pages = 0, inserted = 0, skipped = 0, invalidTotal = 0, gapCount = 0, rawTotal = 0, boundary = false;
+    let pages = 0, inserted = 0, skipped = 0, invalidTotal = 0, gapCount = 0, rawTotal = 0, boundary = false, noSequence = false;
     const mark = (from, to, source = 'backfill') => {
       if (!(from < to)) return;
       const mFrom = Math.max(from, metricsFrom), mTo = Math.min(to, now);
@@ -624,7 +624,11 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
             else pageFiltered++;
           } catch { invalid++; }
         }
-        if (history.length && nextOrder === Infinity) throw new Error('历史页没有可用的分页锚点，已保留覆盖断点');
+        if (history.length && nextOrder === Infinity) {
+          noSequence = true;
+          recorder.info('群 ' + getGroupName(gid) + '(' + gid + ') 历史消息缺少 message_seq/real_seq，当前协议端不支持按序号补录，已保留覆盖断点');
+          break;
+        }
         const nextAnchors = [...new Set(history
           .map(item => ({ seq: Number(item.message_seq), time: Number(item.time) }))
           .filter(item => Number.isSafeInteger(item.seq) && item.seq > 0 && Number.isFinite(item.time))
@@ -711,6 +715,10 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
       if (anchorLost) { sampleNextGap = true; continue; }
       if (!done) break;
       if (gapIndex < gaps.length - 1 && pages < maxPages && Date.now() < deadline) await pause(historyDelay());
+    }
+    if (noSequence) {
+      return '本轮补录 ' + gapCount + ' 段，读取历史 ' + rawTotal + ' 条，新增指标 ' + inserted +
+        ' 条；当前协议端历史消息缺少 message_seq/real_seq，暂不支持按序号补录，已保留未覆盖区间';
     }
     if (boundary) {
       return '本轮补录 ' + gapCount + ' 段，读取历史 ' + rawTotal + ' 条，新增指标 ' + inserted + ' 条；该群可回取历史已到下界，后续不再尝试更早区间';
