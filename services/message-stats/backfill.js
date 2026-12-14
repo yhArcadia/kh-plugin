@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-11-30 20:40:36
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-14 19:15:50
+ * @LastEditTime: 2026-12-15 00:24:03
  * @FilePath: /kh-plugin/services/message-stats/backfill.js
  * @Description: 
  * 
@@ -66,6 +66,64 @@ function supportsHistoryOptimize(group) {
   return cached;
 }
 
+// SnowLuma（NTQQ hook，OneBot11）：get_group_msg_history 用 message_id 定位锚点（0=最新），
+// 不是 NapCat 的 message_seq。按原始 message_seq 传会被忽略，导致每页都返回最新页。
+const snowlumaCache = new WeakMap();
+const snowlumaMessageIds = new Map(); // `${gid}:${message_seq}` -> message_id
+
+function supportsSnowLumaHistory(group) {
+  const bot = group?.bot;
+  let cached = snowlumaCache.get(bot);
+  if (!cached) {
+    cached = (async () => {
+      try {
+        if (typeof bot?.sendApi !== 'function') return false;
+        const info = await bot.sendApi('get_version_info');
+        const name = String(info?.app_name ?? info?.app_full_name ?? info?.data?.app_name ?? '');
+        return /snowluma/i.test(name);
+      } catch { return false; }
+    })();
+    snowlumaCache.set(bot, cached);
+  }
+  return cached;
+}
+
+function snowlumaAnchorId(gid, seq) {
+  if (!seq) return 0;
+  const mapped = snowlumaMessageIds.get(Number(gid) + ':' + Number(seq));
+  return mapped !== undefined ? mapped : 0;
+}
+
+function rememberSnowlumaMessages(gid, messages) {
+  for (const item of messages) {
+    const seq = Number(item?.message_seq);
+    const id = item?.message_id;
+    if (!Number.isSafeInteger(seq) || seq <= 0 || id === undefined || id === null) continue;
+    snowlumaMessageIds.set(Number(gid) + ':' + seq, id);
+  }
+  if (snowlumaMessageIds.size > 20000) snowlumaMessageIds.clear();
+}
+
+async function snowlumaHistoryPage(group, seq, count) {
+  const bot = group.bot;
+  const gid = Number(group.group_id);
+  const data = await bot.sendApi('get_group_msg_history', {
+    group_id: gid,
+    message_id: snowlumaAnchorId(gid, seq),
+    count,
+    reverse_order: true,
+    reverseOrder: true
+  });
+  const payload = Array.isArray(data?.messages) ? data : (Array.isArray(data?.data?.messages) ? data.data : null);
+  const messages = payload?.messages;
+  if (!Array.isArray(messages)) throw new Error('历史接口未返回消息列表');
+  for (const item of messages) {
+    if (item?.message && typeof bot.adapter?.parseMsg === 'function') item.message = bot.adapter.parseMsg(item.message);
+  }
+  rememberSnowlumaMessages(gid, messages);
+  return messages;
+}
+
 // NapCat 下不解析媒体 URL、不展开合并转发：我们只统计条数与类型，避免客户端内存/CPU 被大页拖爆。
 async function optimizedHistoryPage(group, seq, count) {
   const bot = group.bot;
@@ -92,6 +150,15 @@ function historyPage(group, seq, timeoutMs = 45000, count = 3500) {
         if (err?.code === 'HISTORY_TIMEOUT') throw err;
         // 该号/该协议不认这些私有参数：永久回退标准接口，避免每页重复失败。
         optimizeCache.set(group.bot, Promise.resolve(false));
+      }
+    }
+    if (group?.bot && await supportsSnowLumaHistory(group)) {
+      try {
+        return await snowlumaHistoryPage(group, seq, count);
+      } catch (err) {
+        if (err?.code === 'HISTORY_TIMEOUT') throw err;
+        // 该号/该协议不接受 message_id 方式：回退标准接口
+        snowlumaCache.set(group.bot, Promise.resolve(false));
       }
     }
     return group.getChatHistory(seq || undefined, count, true);
