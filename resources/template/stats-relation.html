@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-12-11 23:26:20
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-13 00:42:54
+ * @LastEditTime: 2026-12-14 21:54:02
  * @FilePath: /kh-plugin/resources/template/stats-relation.html
  * @Description: 
  * 
@@ -205,6 +205,9 @@
 
 <script>
 (function () {
+  // ===== 关系网视觉参数=====
+  // 边两端颜色切换带的宽度（像素，沿两端连线方向）
+  const EDGE_SWITCH_WIDTH_PX = 25;
   const DATA = {
     nodes: Array.from(document.querySelectorAll("#db-nodes i")).map(el => ({
       id: el.dataset.id, name: el.dataset.name, index: Number(el.dataset.index) || 0,
@@ -648,13 +651,17 @@
     }
 
     const ratioA = p.nA / (p.nA + p.nB);
-    const stopA = Math.max(12, Math.min(82, Math.round(ratioA * 100 - 10)));
-    const stopB = Math.max(stopA + 16, Math.min(92, Math.round(ratioA * 100 + 14)));
+    // 固定像素切换带：把像素宽度换算成这条边连线长度上的百分比
+    const chord = Math.hypot(pB.x - pA.x, pB.y - pA.y) || 1;
+    const band = Math.min(50, Math.max(0, (EDGE_SWITCH_WIDTH_PX / 2) / chord * 100));
+    const center = Math.max(band, Math.min(100 - band, ratioA * 100));
+    const stopA = center - band;
+    const stopB = center + band;
     const gradId = `rg-${p.idx}`;
     const grad = el("linearGradient", { id: gradId, gradientUnits: "userSpaceOnUse", x1: pA.x, y1: pA.y, x2: pB.x, y2: pB.y });
     grad.appendChild(el("stop", { offset: "0%", "stop-color": u.color }));
-    grad.appendChild(el("stop", { offset: `${stopA}%`, "stop-color": u.color }));
-    grad.appendChild(el("stop", { offset: `${stopB}%`, "stop-color": v.color }));
+    grad.appendChild(el("stop", { offset: stopA.toFixed(2) + "%", "stop-color": u.color }));
+    grad.appendChild(el("stop", { offset: stopB.toFixed(2) + "%", "stop-color": v.color }));
     grad.appendChild(el("stop", { offset: "100%", "stop-color": v.color }));
     defs.appendChild(grad);
 
