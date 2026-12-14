@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-12-11 23:26:20
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-14 21:54:02
+ * @LastEditTime: 2026-12-14 22:06:58
  * @FilePath: /kh-plugin/resources/template/stats-relation.html
  * @Description: 
  * 
@@ -207,7 +207,7 @@
 (function () {
   // ===== 关系网视觉参数=====
   // 边两端颜色切换带的宽度（像素，沿两端连线方向）
-  const EDGE_SWITCH_WIDTH_PX = 25;
+  const EDGE_SWITCH_WIDTH_PX = 20;
   const DATA = {
     nodes: Array.from(document.querySelectorAll("#db-nodes i")).map(el => ({
       id: el.dataset.id, name: el.dataset.name, index: Number(el.dataset.index) || 0,
@@ -293,25 +293,28 @@
   });
 
   const colorMap = new Map();
+  // 全局冲突消解：与所有已选颜色比较（不只是相连的邻居），阈值随人数自适应
+  const usedHues = [];
+  const minHueGap = Math.max(14, Math.min(38, 300 / Math.max(1, rawNodes.length)));
   rawNodes.forEach((n, idx) => {
     const id = String(n.id);
     const parsed = hexToHsl(n.accentColor);
     let baseH = parsed ? parsed.h : MORANDI_HUES[Math.abs(Number(n.id) || idx) % MORANDI_HUES.length];
     const baseS = parsed ? Math.min(0.62, Math.max(0.36, parsed.s)) : 0.48;
     const baseL = parsed ? Math.min(0.48, Math.max(0.34, parsed.l)) : 0.44;
-    const coloredNeighbors = (adj.get(id) || []).filter(nb => colorMap.has(nb.id));
-    if (coloredNeighbors.some(nb => hueDist(baseH, colorMap.get(nb.id).h) < 42)) {
-      let bestH = baseH, bestScore = -1;
-      for (let cand = 0; cand < 360; cand += 15) {
-        let minW = Infinity;
-        for (const nb of coloredNeighbors) {
-          const s = hueDist(cand, colorMap.get(nb.id).h) / (1 + Math.log2(1 + nb.w / 20));
-          if (s < minW) minW = s;
+    if (usedHues.some(h => hueDist(baseH, h) < minHueGap)) {
+      let bestH = baseH, bestMin = -1, bestShift = Infinity;
+      for (let cand = 0; cand < 360; cand += 5) {
+        let minD = Infinity;
+        for (const h of usedHues) minD = Math.min(minD, hueDist(cand, h));
+        const shift = hueDist(cand, baseH);
+        if (minD > bestMin + 0.01 || (Math.abs(minD - bestMin) <= 0.01 && shift < bestShift)) {
+          bestMin = minD; bestH = cand; bestShift = shift;
         }
-        if (minW > bestScore) { bestScore = minW; bestH = cand; }
       }
       baseH = bestH;
     }
+    usedHues.push(baseH);
     colorMap.set(id, { hex: hslToHex(baseH, baseS, baseL), h: baseH });
   });
 
