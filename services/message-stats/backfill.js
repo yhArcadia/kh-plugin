@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-11-30 20:40:36
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-14 00:35:13
+ * @LastEditTime: 2026-12-14 19:15:50
  * @FilePath: /kh-plugin/services/message-stats/backfill.js
  * @Description: 
  * 
@@ -378,8 +378,10 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
         const covered = [];
         for (const item of batchGaps) {
           const inside = recentTimes.some(time => time >= item.from && time < item.to);
-          if (!recentTimes.length || pageTo < item.from ||
-            (pageFrom <= item.from && pageTo >= item.to && !inside)) {
+          // 空页只在“刚刚的空洞”上可信；旧区间遇到空页按主循环规则保留
+          if ((!recentTimes.length && now - item.to <= 600) ||
+            (recentTimes.length && (pageTo < item.from ||
+              (pageFrom <= item.from && pageTo >= item.to && !inside)))) {
             mark(item.from, item.to, 'empty');
             recorder.store.clearGapScan(gidNumber, item.to);
             covered.push(item);
@@ -660,7 +662,7 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
                   new Date(oldest * 1000).toLocaleString('zh-CN') + '，后续不再尝试更早区间');
               } else {
                 recorder.info('群 ' + getGroupName(gid) + '(' + gid + ') 历史页只剩锚点，下界候选 ' +
-                  new Date(oldest * 1000).toLocaleString('zh-CN') + '（第 ' + floor.hits + ' 次确认，需连续 2 轮）');
+                  new Date(oldest * 1000).toLocaleString('zh-CN') + '（第 ' + floor.hits + ' 次确认，再发送一次同指令即可确认）');
               }
             } else {
               recorder.info('群 ' + getGroupName(gid) + '(' + gid + ') 历史页只剩锚点且未到达区间下界，保留空洞');
@@ -713,15 +715,26 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
     if (boundary) {
       return '本轮补录 ' + gapCount + ' 段，读取历史 ' + rawTotal + ' 条，新增指标 ' + inserted + ' 条；该群可回取历史已到下界，后续不再尝试更早区间';
     }
-    const remaining = remainCount(recorder.store, gidNumber, retainText, metricsFrom, textFrom, now);
+    const floorNow = recorder.store.historyFloor(gidNumber) ?? floor;
+    const effectiveMetricsFrom = floorNow > metricsFrom
+      ? Math.max(now - days * 86400, now - config.messageStatsRetentionDays * 86400, minFrom, floorNow)
+      : metricsFrom;
+    const effectiveTextFrom = retainText && floorNow > floor
+      ? Math.max(now - days * 86400, now - config.messageStatsTextRetentionDays * 86400,
+        now - config.messageStatsRetentionDays * 86400, minFrom, floorNow)
+      : textFrom;
+    const remaining = remainCount(recorder.store, gidNumber, retainText, effectiveMetricsFrom, effectiveTextFrom, now);
     if (!remaining) {
       recorder.store.clearGapScan(gidNumber, 0);
       recorder.store.clearRecoveryAnchors(gidNumber);
       recorder.store.setMaintenance('recovery_gap:' + gidNumber, '');
     }
+    const floorNote = floorNow > floor
+      ? '；历史接口只能回溯到 ' + new Date(floorNow * 1000).toLocaleString('zh-CN') + '，更早区间无法补录'
+      : '';
     return '本轮补录 ' + gapCount + ' 段，读取历史 ' + rawTotal + ' 条，新增指标 ' + inserted + ' 条，跳过无稳定 ID ' + skipped +
       ' 条、坏数据 ' + invalidTotal + ' 条' +
-      (remaining ? '；仍有未覆盖区间，可再次发送同一指令继续' : '；目标范围已补齐');
+      (remaining ? '；仍有未覆盖区间，可再次发送同一指令继续' : '；目标范围已补齐') + floorNote;
   } catch (err) {
     if (err?.code !== 'BACKFILL_COOLDOWN' && err?.code !== 'BACKFILL_QUARANTINE' && isRiskError(err)) trip(err.message);
     throw err;

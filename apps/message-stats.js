@@ -236,8 +236,10 @@ export class MessageStats extends plugin {
         onPlan: async gaps => {
           const format = value => new Date(value * 1000).toLocaleString('zh-CN',
             { timeZone: 'Asia/Shanghai', hour12: false });
+          const shown = gaps.slice(0, 15);
           await e.reply('补录目标区间（' + gaps.length + ' 段）：\n' +
-            gaps.map((gap, index) => (index + 1) + '. ' + format(gap.from) + ' → ' + format(gap.to)).join('\n'));
+            shown.map((gap, index) => (index + 1) + '. ' + format(gap.from) + ' → ' + format(gap.to)).join('\n') +
+            (gaps.length > shown.length ? '\n……还有 ' + (gaps.length - shown.length) + ' 段未列出' : ''));
         }
       });
       await e.reply(result);
