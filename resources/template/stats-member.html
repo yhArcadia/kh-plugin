@@ -700,7 +700,7 @@
 
     <div class="section-card">
       <div class="section-title-row">
-        <span class="section-title">近60天 × 24小时 像素指纹图 <span class="section-sub">（纵轴 0–23点，横轴近60天）</span></span>
+        <span class="section-title">近60天 × 24小时 像素指纹图</span>
       </div>
       <svg id="chart-60d" viewBox="0 0 898 205" width="100%" height="205"></svg>
     </div>
@@ -946,7 +946,7 @@
         }
       }
       if (i % 10 === 0 || i === 59) {
-        svg60.appendChild(el('text', { x: x + colW / 2, y: startY + 24 * (rowH + gapY) + 14, 'text-anchor': 'middle', 'font-size': 11, fill: '#64748B' }, `${i === 59 ? 60 : i}天`));
+        svg60.appendChild(el('text', { x: x + colW / 2, y: startY + 24 * (rowH + gapY) + 14, 'text-anchor': 'middle', 'font-size': 11, fill: '#64748B' }, `${i === 59 ? '0天' : (60 - i) + '天'}`));
       }
     });
   }

@@ -2,22 +2,14 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-08-06 19:58:55
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-14 02:09:24
+ * @LastEditTime: 2026-12-14 17:28:31
  * @FilePath: /kh-plugin/README.md
  * @Description: 
  * 
  * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
 -->
-# Kh-Plugin
-
-基于Yunzai的群成员昵称、群名片、头衔、权限与头像历史记录存档插件。**记录群友的每一副嘴脸**（?，有效克制群友“改头换面”秽土转生。
-
-<img decoding="async" src="./resources/img/meme.jpg" width="25%">
-
-</br>
-
-
 <details>
+
 <summary>To Agents</summary>
 
 ## 🤖 给 AI 安装助手（Codex / DSH / 其他 Agent）
@@ -30,6 +22,18 @@
 - 安装、升级、普通配置不需要额外授权，按 README 正常执行即可。
 
 </details>
+
+</br></br>
+
+# Kh-Plugin
+
+</br>
+
+基于Yunzai的群成员昵称、群名片、头衔、权限与头像历史记录存档插件。**记录群友的每一副嘴脸**（?，有效克制群友“改头换面”秽土转生。
+
+<img decoding="async" src="./resources/img/meme.jpg" width="25%">
+
+</br>
 
 
 
