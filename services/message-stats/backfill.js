@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-11-30 20:40:36
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-14 19:15:50
+ * @LastEditTime: 2026-12-14 23:03:34
  * @FilePath: /kh-plugin/services/message-stats/backfill.js
  * @Description: 
  * 
@@ -298,14 +298,18 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
     const minFrom = Number.isSafeInteger(options.minFrom) ? options.minFrom : 0;
     const maxPages = Number.isSafeInteger(options.maxPages) && options.maxPages > 0 ? options.maxPages : 200;
     const maxGaps = Number.isSafeInteger(options.maxGaps) && options.maxGaps > 0 ? options.maxGaps : 0;
-    const floor = recorder.store.historyFloor(gidNumber) ?? 0;
+    const storedFloor = recorder.store.historyFloor(gidNumber) ?? 0;
+    const ignoreFloor = options.ignoreFloor === true;
+    const floor = ignoreFloor ? 0 : storedFloor;
+    const ignoreEmptyCoverage = options.ignoreEmptyCoverage === true;
+    const coverageOptions = ignoreEmptyCoverage ? { ignoreEmpty: true } : {};
     const metricsFrom = Math.max(now - days * 86400, now - config.messageStatsRetentionDays * 86400, minFrom, floor);
     const retainText = canRetainText(config, gidNumber);
     const textFrom = retainText ? Math.max(now - days * 86400, now - config.messageStatsTextRetentionDays * 86400,
       now - config.messageStatsRetentionDays * 86400, minFrom, floor) : now;
     recorder.store.pruneGapScans(gidNumber);
-    const metricsGaps = gapsFor(metricsFrom, now, coverageRows(recorder.store, gidNumber, 'metrics', now));
-    const textGaps = retainText ? gapsFor(textFrom, now, coverageRows(recorder.store, gidNumber, 'text', now)) : [];
+    const metricsGaps = gapsFor(metricsFrom, now, coverageRows(recorder.store, gidNumber, 'metrics', now, coverageOptions));
+    const textGaps = retainText ? gapsFor(textFrom, now, coverageRows(recorder.store, gidNumber, 'text', now, coverageOptions)) : [];
     let gaps = unionGaps(metricsGaps, textGaps).sort((a, b) => b.to - a.to);
     // 自动补录“近期小空洞”模式：只处理窗口内、且时长不超过上限的洞；
     // 大洞/旧洞跳过，留给主人手动 #kh补录N天。
@@ -334,7 +338,12 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
     if (typeof options.onPlan === 'function') await options.onPlan(gaps);
     const sessionMinutes = Math.min(Math.max(Number.isSafeInteger(options.sessionMinutes) ? options.sessionMinutes : 40, 5), 180);
     const deadline = Date.now() + sessionMinutes * 60000;
-    const pageSize = Number.isSafeInteger(options.pageSize) && options.pageSize > 0 ? Math.min(3500, options.pageSize) : 0;
+    let pageSize = Number.isSafeInteger(options.pageSize) && options.pageSize > 0 ? Math.min(3500, options.pageSize) : 0;
+    if (pageSize && options.adaptivePageSize) {
+      // 环境友好（NapCat 私有接口）时用大页，其它协议端压到 200，避免大页触发适配器超时/风控
+      const friendly = await supportsHistoryOptimize(group).catch(() => false);
+      if (!friendly) pageSize = Math.min(pageSize, 200);
+    }
     const pageState = pageSize ? { count: pageSize, cap: pageSize } : { count: 1000 };
     const historyFallback = options.historyFallback !== false;
     // 连续超时/断线保护：NapCat 被大页压住时请求会整片超时，继续扫射只会把
@@ -349,7 +358,7 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
     };
     recorder.info('覆盖补录开始：群 ' + getGroupName(gid) + '(' + gid + ')，目标 ' + days + ' 天，待补 ' +
       gaps.length + ' 段，单轮上限 ' + sessionMinutes + ' 分钟');
-    let pages = 0, inserted = 0, skipped = 0, invalidTotal = 0, gapCount = 0, rawTotal = 0, boundary = false, noSequence = false;
+    let pages = 0, inserted = 0, skipped = 0, invalidTotal = 0, gapCount = 0, rawTotal = 0, boundary = false, noSequence = false, forcedFloorConfirmed = false;
     const mark = (from, to, source = 'backfill') => {
       if (!(from < to)) return;
       const mFrom = Math.max(from, metricsFrom), mTo = Math.min(to, now);
@@ -661,6 +670,7 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
             if (oldest <= coveredStart) {
               const floor = noteHistoryFloor(recorder, gidNumber, oldest);
               if (floor.confirmed) {
+                forcedFloorConfirmed = true;
                 recorder.store.clearGapScan(gidNumber, gap.to);
                 recorder.info('群 ' + getGroupName(gid) + '(' + gid + ') 历史接口可回取下界确认为 ' +
                   new Date(oldest * 1000).toLocaleString('zh-CN') + '，后续不再尝试更早区间');
@@ -723,7 +733,9 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
     if (boundary) {
       return '本轮补录 ' + gapCount + ' 段，读取历史 ' + rawTotal + ' 条，新增指标 ' + inserted + ' 条；该群可回取历史已到下界，后续不再尝试更早区间';
     }
-    const floorNow = recorder.store.historyFloor(gidNumber) ?? floor;
+    const floorAfter = recorder.store.historyFloor(gidNumber) ?? floor;
+    // 强制模式本次忽略旧下界；只有本轮重新确认到真实下界时才重新拿它算剩余区间
+    const floorNow = ignoreFloor ? (forcedFloorConfirmed ? floorAfter : 0) : floorAfter;
     const effectiveMetricsFrom = floorNow > metricsFrom
       ? Math.max(now - days * 86400, now - config.messageStatsRetentionDays * 86400, minFrom, floorNow)
       : metricsFrom;
@@ -731,7 +743,7 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
       ? Math.max(now - days * 86400, now - config.messageStatsTextRetentionDays * 86400,
         now - config.messageStatsRetentionDays * 86400, minFrom, floorNow)
       : textFrom;
-    const remaining = remainCount(recorder.store, gidNumber, retainText, effectiveMetricsFrom, effectiveTextFrom, now);
+    const remaining = remainCount(recorder.store, gidNumber, retainText, effectiveMetricsFrom, effectiveTextFrom, now, coverageOptions);
     if (!remaining) {
       recorder.store.clearGapScan(gidNumber, 0);
       recorder.store.clearRecoveryAnchors(gidNumber);
@@ -749,8 +761,8 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
   } finally { running = false; }
 }
 
-function remainCount(store, gid, retainText, metricsFrom, textFrom, now) {
-  const metrics = gapsFor(metricsFrom, now, coverageRows(store, gid, 'metrics', now)).length;
-  const text = retainText ? gapsFor(textFrom, now, coverageRows(store, gid, 'text', now)).length : 0;
+function remainCount(store, gid, retainText, metricsFrom, textFrom, now, coverageOptions = {}) {
+  const metrics = gapsFor(metricsFrom, now, coverageRows(store, gid, 'metrics', now, coverageOptions)).length;
+  const text = retainText ? gapsFor(textFrom, now, coverageRows(store, gid, 'text', now, coverageOptions)).length : 0;
   return metrics + text;
 }

@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-11-30 19:22:03
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-11-30 21:46:48
+ * @LastEditTime: 2026-12-14 23:03:48
  * @FilePath: /kh-plugin/services/message-stats/store.js
  * @Description: 消息统计数据库操作
  * 
@@ -170,6 +170,7 @@ export function openStore(DatabaseSync, filename) {
     const getMaintenance = db.prepare('SELECT value FROM stats_maintenance WHERE name=?');
     const setMaintenance = db.prepare('INSERT OR REPLACE INTO stats_maintenance VALUES (?,?)');
     const coverageRows = db.prepare('SELECT from_at,to_at FROM stats_coverage WHERE group_id=? AND kind=? ORDER BY from_at');
+    const coverageDetailedRows = db.prepare('SELECT from_at,to_at,source FROM stats_coverage WHERE group_id=? AND kind=? ORDER BY from_at');
     const deleteCoverage = db.prepare('DELETE FROM stats_coverage WHERE kind=? AND to_at<=?');
     const trimCoverage = db.prepare('UPDATE stats_coverage SET from_at=? WHERE kind=? AND from_at<? AND to_at>?');
     const liveRows = db.prepare('SELECT group_id,kind,self_id,started_at,last_safe_at FROM stats_live_session');
@@ -317,6 +318,7 @@ export function openStore(DatabaseSync, filename) {
         });
       },
       coverage(gid, kind) { return coverageRows.all(gid, kind); },
+      coverageDetailed(gid, kind) { return coverageDetailedRows.all(gid, kind); },
       read(sql, params = []) { return db.prepare(sql).all(...params).map(row => ({ ...row })); },
       mentionEdges(gid, from, to, options = {}) { return db.prepare(mentionEdgeSql(options.includeIds)).all(gid, from, to).map(row => ({ ...row })); },
       memberNames(gid) {

@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-08-19 21:26:57
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-14 02:12:36
+ * @LastEditTime: 2026-12-14 23:03:25
  * @FilePath: /kh-plugin/resources/help/help.md
  * @Description: kh插件帮助文档
  * 
@@ -54,6 +54,7 @@
 - `#群关系图 [人数]` / `#群关系网`：全群互动关系网，人数 3–50，默认 15。
 - `#kh补录 [N天]`：拉取过往前 N 天的记录。
 - `#kh空洞 [N天]`：查看数据覆盖时间轴与空洞明细，默认最近 3 天。
+- `#kh强制补录 [N天]`：主人强制重试补录历史记录。
 
 # 人机名单与词云
 

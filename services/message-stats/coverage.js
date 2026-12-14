@@ -1,8 +1,8 @@
-/*
+﻿/*
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-12-02 17:25:18
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-02 17:39:11
+ * @LastEditTime: 2026-12-14 23:03:41
  * @FilePath: /kh-plugin/services/message-stats/coverage.js
  * @Description: 
  * 
@@ -37,8 +37,14 @@ export function gapsFor(from, to, rows) {
   return gaps.filter(gap => gap.from < gap.to);
 }
 
-export function coverageRows(store, gid, kind, now) {
-  const rows = store.coverage(gid, kind);
+export function coverageRows(store, gid, kind, now, options = {}) {
+  let rows;
+  if (options.ignoreEmpty) {
+    rows = typeof store.coverageDetailed === 'function' ? store.coverageDetailed(gid, kind) : store.coverage(gid, kind);
+    rows = (rows || []).filter(row => String(row?.source ?? '') !== 'empty');
+  } else {
+    rows = store.coverage(gid, kind);
+  }
   for (const live of store.liveSessions()) {
     if (Number(live.group_id) === Number(gid) && live.kind === kind) {
       const safe = Number(live.last_safe_at);

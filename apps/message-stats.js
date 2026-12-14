@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-11-30 20:13:11
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-11-30 20:44:46
+ * @LastEditTime: 2026-12-14 23:02:59
  * @FilePath: /kh-plugin/apps/message-stats.js
  * @Description: 
  * 
@@ -155,6 +155,7 @@ export class MessageStats extends plugin {
         { reg: '^#?(?:kh)?词云专有词', fnc: 'wordCustom' },
         { reg: '^#?(?:kh)?词云配置$', fnc: 'wordConfig' },
         { reg: '^#kh补录(?:\\s*\\d+天)?$', fnc: 'backfill' },
+        { reg: '^#kh强制补录(?:\\s*\\d+天)?$', fnc: 'forceBackfill' },
         { reg: '^#kh(?:备份$|清理过期统计$|清空正文(?:\\s*确认)?$|导出发言(?:\\s|$))', fnc: 'maintain' }]
     });
   }
@@ -246,6 +247,56 @@ export class MessageStats extends plugin {
     } catch (err) {
       log.w('群发言补录未完成', err);
       await e.reply('补录未完成：' + err.message);
+    }
+    return true;
+  }
+
+  async forceBackfill(e) {
+    if (!e.isMaster || !e.group_id || isDivingGroup(e, config)) return false;
+    const configuredDays = Number(config.messageStatsBackfillDays);
+    const defaultDays = configuredDays > 0 ? configuredDays : 30;
+    const days = Number(e.msg.match(/(\d+)天$/)?.[1] ?? Math.min(defaultDays, config.messageStatsRetentionDays));
+    const gid = Number(e.group_id);
+    const recorder = currentRecorder();
+    let count = 0, oldFloor = 0, emptyCount = 0;
+    try {
+      const store = recorder?.store;
+      if (store) {
+        const day = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10).replaceAll('-', '');
+        const countKey = 'force_backfill:' + day + ':' + gid;
+        count = (Number(store.maintenance(countKey)) || 0) + 1;
+        store.setMaintenance(countKey, count);
+        oldFloor = Number(store.historyFloor(gid) || 0);
+        const covRows = (typeof store.coverageDetailed === 'function' ? store.coverageDetailed(gid, 'metrics') : store.coverage(gid, 'metrics')) || [];
+        emptyCount = covRows.filter(row => String(row?.source || '') === 'empty').length;
+      }
+    } catch { /* ignore */ }
+    const warning = count >= 3 ? '今日该群已强制补录 ' + count + ' 次，请注意频率；' : '';
+    const head = '【强制补录】今日第 ' + count + ' 次；' + warning +
+      (oldFloor ? '忽略历史下界 ' + new Date(oldFloor * 1000).toLocaleString('zh-CN') + '；' : '') +
+      (emptyCount ? '忽略 ' + emptyCount + ' 段 empty 覆盖；' : '');
+    try {
+      const result = await backfillCoverage(recorder, e.group, e.group_id, e.self_id, days, undefined, {
+        alive: () => { const ws = e.bot?.ws; return !ws || ws.readyState === 1; },
+        ignoreFloor: true,
+        ignoreEmptyCoverage: true,
+        pageSize: 1000,
+        adaptivePageSize: true,
+        sessionMinutes: 40,
+        maxPages: 100,
+        onPlan: async gaps => {
+          const format = value => new Date(value * 1000).toLocaleString('zh-CN',
+            { timeZone: 'Asia/Shanghai', hour12: false });
+          const shown = gaps.slice(0, 15);
+          await e.reply(head + '补录目标区间（' + gaps.length + ' 段）：\n' +
+            shown.map((gap, index) => (index + 1) + '. ' + format(gap.from) + ' → ' + format(gap.to)).join('\n') +
+            (gaps.length > shown.length ? '\n……还有 ' + (gaps.length - shown.length) + ' 段未列出' : ''));
+        }
+      });
+      await e.reply(head + result);
+    } catch (err) {
+      log.w('群发言强制补录未完成', err);
+      await e.reply('强制补录未完成：' + err.message);
     }
     return true;
   }
