@@ -2,17 +2,19 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-09-15 16:20:49
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-09-15 17:43:38
+ * @LastEditTime: 2026-12-14 21:23:58
  * @FilePath: /kh-plugin/apps/leave-notice.js
  * @Description: 
  * 
  * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
  */
+
 import { getHistory } from '../components/storage.js';
 import { renderHistory } from '../render/history-renderer.js';
 import { config } from '../components/runtime.js';
 import { getGroupName } from '../utils/group-name.js';
 import { log } from '../utils/logger.js';
+import { beginReplyTracking } from '../utils/kh-message-tracker.js';
 
 export class KhLeaveNotice extends plugin {
   constructor() {
@@ -23,6 +25,13 @@ export class KhLeaveNotice extends plugin {
       priority: 100,
     });
     this.tips = '退群了';
+    const baseAccept = this.accept.bind(this);
+    this.accept = async (...args) => {
+      const e = args[0] ?? this.e;
+      const stopTracking = beginReplyTracking(e, config);
+      try { return await baseAccept(...args); }
+      finally { stopTracking(); }
+    };
   }
 
   async accept() {

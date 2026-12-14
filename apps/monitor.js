@@ -2,12 +2,13 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-12-09 20:31:53
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-14 18:31:15
+ * @LastEditTime: 2026-12-14 21:24:08
  * @FilePath: /kh-plugin/apps/monitor.js
  * @Description: 
  * 
  * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
  */
+
 import { BaseApp } from '../components/base-app.js';
 import {
     config,
@@ -16,6 +17,7 @@ import {
     isOperationRunning
 } from '../components/runtime.js';
 import { log } from '../utils/logger.js';
+import { beginReplyTracking } from '../utils/kh-message-tracker.js';
 import { isGroupAllowed } from '../utils/group-policy.js';
 import { statsDbPath } from '../components/paths.js';
 import { registerMessageStats } from '../services/message-stats/listener.js';
@@ -69,9 +71,10 @@ export class Monitor extends BaseApp {
 
         const handler = event => {
             if (event?.message_type !== 'group' || !event?.group_id || !event?.user_id) return;
+            const stopTracking = beginReplyTracking(event, config);
             this.monitorMessage(event).catch(err => {
                 log.i(`静默检测发生异常: ${err.message}`);
-            });
+            }).finally(stopTracking);
         };
 
         bot.on('message.group', handler);
