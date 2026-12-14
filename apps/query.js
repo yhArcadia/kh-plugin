@@ -1,4 +1,4 @@
-/*
+﻿/*
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-08-12 18:26:02
  * @LastEditors: 渔火Arcadia
@@ -34,6 +34,9 @@ import { getHistoryDetailed } from '../components/storage.js';
 import { getGroupName } from '../utils/group-name.js';
 import { encodeRedisUid } from '../utils/uid-encoder.js';
 import { log } from '../utils/logger.js';
+import { currentRecorder } from '../services/message-stats/listener.js';
+import { canQueryMember } from '../utils/permission-policy.js';
+import { renderMemberStatsImage, renderMemberRelationImage } from '../services/message-stats/showcase.js';
 
 export class KhQuery extends BaseApp {
     constructor() {
@@ -256,6 +259,22 @@ export class KhQuery extends BaseApp {
             }
         }
 
+        // 大写 KH：把个人发言统计与关系网并入同一个合并转发
+        if (isUpperKH) {
+            try {
+                const extras = await this.buildStatsExtras(e);
+                for (const img of extras) {
+                    forwardMsgData.push({
+                        message: img,
+                        nickname: e.bot?.nickname || "kh-plugin",
+                        user_id: e.bot?.uin || 0
+                    });
+                }
+            } catch (err) {
+                log.w('KH 附加统计卡失败', err);
+            }
+        }
+
         // 4. 发送结果
         if (forwardMsgData.length == 1) {
             await e.reply(forwardMsgData[0].message);
@@ -282,5 +301,26 @@ export class KhQuery extends BaseApp {
 
     }
 
+    // KH 附加：当前群的个人发言统计 + 个人关系网（返回图片数组）
+    async buildStatsExtras(e) {
+        const gid = Number(e.group_id);
+        const targetId = Number(e.at);
+        if (!Number.isSafeInteger(gid) || gid <= 0 || !Number.isSafeInteger(targetId) || targetId <= 0) return [];
+        const recorder = currentRecorder();
+        if (!recorder || recorder.phase !== '就绪' || !recorder.store) return [];
+        if (!canQueryMember(e, targetId, config.messageStatsOthersDetail)) return [];
+        const groupName = getGroupName(gid);
+        const images = [];
+        try {
+            const statsImage = await renderMemberStatsImage(recorder.store, gid, targetId, { groupName, config });
+            if (statsImage) images.push(statsImage);
+        } catch (err) { log.w('KH 附加发言统计失败', err); }
+        try {
+            const limit = Math.min(60, Math.max(3, Number(config.messageStatsRelationMembers) || 15));
+            const relationImage = await renderMemberRelationImage(recorder.store, gid, targetId, { limit });
+            if (relationImage) images.push(relationImage);
+        } catch (err) { log.w('KH 附加关系网失败', err); }
+        return images;
+    }
 
 }
