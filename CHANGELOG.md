@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-08-06 19:58:55
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-14 17:17:04
+ * @LastEditTime: 2026-12-14 19:19:06
  * @FilePath: /kh-plugin/CHANGELOG.md
  * @Description: 更新日志
  * 
@@ -10,13 +10,14 @@
 -->
 # Changelog
 
-# 2.2.2
+# 2.2.3
 
-* 大写`#KH`中加入**发言统计**和**关系图**。
+* 可查看人机列表中的群友的发言统计和关系图，不受屏蔽影响。
 
-# 2.2.1
+# 2.2.1 ~ 2.2.2
 
 * 新增**人机名单**：`#添加人机` / `#移除人机` / `#查看人机`；被加入的账号不参与排名、统计、关系网、词云。
+* 大写`#KH`中加入**发言统计**和**关系图**。
 
 # 2.2.0
 
