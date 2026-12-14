@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-11-30 20:40:36
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-14 23:03:34
+ * @LastEditTime: 2026-12-14 19:15:50
  * @FilePath: /kh-plugin/services/message-stats/backfill.js
  * @Description: 
  * 
@@ -368,6 +368,34 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
         if (tFrom < tTo) recorder.store.addCoverage(gidNumber, 'text', tFrom, tTo, source);
       }
     };
+    const coveredGaps = new Set();
+    // 同一页可能完整包含多个空洞：整页消息一次写/标完，避免每个空洞都重拉同一页
+    const coverGapsFromPage = (history, pageOldest, pageNewest, fromIndex = 0) => {
+      if (!Array.isArray(history) || !history.length || !pageOldest || !pageNewest) return 0;
+      let count = 0;
+      for (let i = fromIndex; i < gaps.length; i++) {
+        const item = gaps[i];
+        if (coveredGaps.has(item)) continue;
+        if (!(pageOldest <= item.from && pageNewest >= item.to)) continue;
+        const rows = [];
+        for (const raw of history) {
+          const time = Number(raw?.time);
+          if (!Number.isSafeInteger(time) || time < item.from || time >= item.to) continue;
+          try {
+            const row = normalizeGroupMessage({ ...raw, group_id: gidNumber, self_id: self, message_type: 'group' },
+              config, recorder.isGroupAllowed);
+            if (row?.message_id != null) rows.push(row);
+          } catch { /* 坏数据不影响其它消息 */ }
+        }
+        if (rows.length) inserted += recorder.store.write(rows, config).inserted;
+        mark(item.from, item.to);
+        recorder.store.clearGapScan(gidNumber, item.to);
+        coveredGaps.add(item);
+        gapCount++;
+        count++;
+      }
+      return count;
+    };
     // 近期多个小空洞常常来自同一批 live 断线。先共用一次最新页判空，
     // 避免为每个几秒的空洞重复拉同一页 99 条消息。
     const batchGaps = gaps;
@@ -394,12 +422,32 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
             mark(item.from, item.to, 'empty');
             recorder.store.clearGapScan(gidNumber, item.to);
             covered.push(item);
+            coveredGaps.add(item);
           }
         }
+        const coveredByMessages = coverGapsFromPage(recentHistory, pageFrom, pageTo, 0);
+        if (coveredByMessages) {
+          recorder.info('群 ' + getGroupName(gid) + '(' + gid + ') 最新页同时覆盖 ' + coveredByMessages + ' 段空洞');
+        }
+        if (covered.length || coveredByMessages) {
+          gaps = gaps.filter(item => !coveredGaps.has(item));
+        }
         if (covered.length) {
-          gaps = gaps.filter(item => !covered.includes(item));
           recorder.info('群 ' + getGroupName(gid) + '(' + gid + ') 近期空洞共用最新页判空，关闭 ' +
             covered.length + ' 段');
+        }
+        // 剩下的洞都比本页更旧：把本页最老消息的锚点记给它们，主循环直接从更旧一页开始，不再重拉最新页
+        let batchOldest = null;
+        for (const raw of recentHistory) {
+          const time = Number(raw?.time);
+          const seq = Number(raw?.message_seq);
+          if (!Number.isSafeInteger(time) || time <= 0 || !Number.isSafeInteger(seq) || seq <= 0) continue;
+          if (!batchOldest || time < batchOldest.time) batchOldest = { time, seq };
+        }
+        if (batchOldest) {
+          for (const item of gaps) {
+            if (item.from < pageFrom) recorder.store.saveGapScan(gidNumber, item.to, batchOldest.seq);
+          }
         }
       } catch (err) {
         recorder.log('群 ' + getGroupName(gid) + '(' + gid + ') 空洞批量判空失败，逐段处理：' + err.message);
@@ -418,6 +466,7 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
     }
     for (let gapIndex = 0; gapIndex < gaps.length; gapIndex++) {
       const gap = gaps[gapIndex];
+      if (coveredGaps.has(gap)) continue;
       if (pages >= maxPages || Date.now() >= deadline) break;
       if (chainAnchor != null) {
         const chainAt = recorder.store.anchorTime(gidNumber, chainAnchor);
@@ -592,9 +641,14 @@ export async function backfillCoverage(recorder, group, gid, self, days, pause =
         if (!Array.isArray(history)) throw new Error('历史接口未返回消息列表');
         rawTotal += history.length;
         const pageTimes = history.map(item => Number(item.time)).filter(Number.isFinite);
+        const pageOldest = pageTimes.length ? Math.min(...pageTimes) : 0;
         const pageNewest = pageTimes.length ? Math.max(...pageTimes) : 0;
-        const pageRange = pageTimes.length ? new Date(Math.min(...pageTimes) * 1000).toLocaleString('zh-CN') +
-          ' → ' + new Date(Math.max(...pageTimes) * 1000).toLocaleString('zh-CN') : '未知';
+        const pageRange = pageTimes.length ? new Date(pageOldest * 1000).toLocaleString('zh-CN') +
+          ' → ' + new Date(pageNewest * 1000).toLocaleString('zh-CN') : '未知';
+        const sharedCovered = coverGapsFromPage(history, pageOldest, pageNewest, gapIndex + 1);
+        if (sharedCovered) {
+          recorder.info('群 ' + getGroupName(gid) + '(' + gid + ') 本页同时覆盖 ' + sharedCovered + ' 个更早空洞');
+        }
         if (pageNewest && pageNewest < gap.from) {
           if (latestPage) {
             mark(gap.from, gap.to, 'empty');
