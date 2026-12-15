@@ -2,12 +2,13 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-12-13 01:23:12
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-13 14:53:41
+ * @LastEditTime: 2026-12-15 16:17:27
  * @FilePath: /kh-plugin/resources/template/stats-group.html
  * @Description: 
  * 
  * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
 -->
+ 
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -507,6 +508,23 @@
     border-radius: 999px;
   }
 
+  /* Rhythm board */
+  .rhythm-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .rhythm-col { min-width: 0; padding: 12px 14px; border: 1px solid #EEF2F6; border-radius: 14px; background: #F8FAFC; }
+  .rhythm-col-title { margin-bottom: 6px; font-size: 13px; font-weight: 800; color: #0F172A; }
+  .rhythm-row { display: flex; align-items: flex-start; gap: 8px; padding: 6px 0; border-bottom: 1px dashed #E6EEF6; font-size: 12.5px; }
+  .rhythm-row:last-child { border-bottom: none; }
+  .rhythm-rank { width: 14px; flex-shrink: 0; padding-top: 1px; font-size: 11px; font-weight: 700; color: #94A3B8; }
+  .rhythm-main { flex: 1; min-width: 0; }
+  .rhythm-line { display: flex; align-items: center; gap: 8px; }
+  .rhythm-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: #334155; }
+  .rhythm-score { flex-shrink: 0; font-weight: 800; color: #0F172A; }
+  .rhythm-track { height: 4px; margin-top: 4px; border-radius: 999px; background: #E9F0F7; overflow: hidden; }
+  .rhythm-fill { height: 100%; border-radius: 999px; background: #94A3B8; }
+  .rhythm-col.night .rhythm-fill { background: linear-gradient(90deg, #A78BFA, #6366F1); }
+  .rhythm-col.early .rhythm-fill { background: linear-gradient(90deg, #FCD34D, #F97316); }
+  .rhythm-col.health .rhythm-fill { background: linear-gradient(90deg, #6EE7B7, #10B981); }
+
   /* Calendar 3x4 */
   .cal-grid {
     display: grid;
@@ -661,6 +679,53 @@
         {{/each}}
       </div>
     </div>
+
+    {{if rhythm}}
+    <div class="section-card">
+      <div class="section-title-row">
+        <span class="section-title">作息榜 Top5</span>
+        <span class="section-sub" style="font-size:11px;color:#94A3B8;">发言≥20条且活跃≥3天</span>
+      </div>
+      <div class="rhythm-grid">
+        <div class="rhythm-col night">
+          <div class="rhythm-col-title">熬夜榜</div>
+          {{each rhythm.night item}}
+          <div class="rhythm-row">
+            <span class="rhythm-rank">{{item.rank}}</span>
+            <div class="rhythm-main">
+              <div class="rhythm-line"><span class="rhythm-name">{{item.name}}</span><span class="rhythm-score">{{item.scoreText}}</span></div>
+              <div class="rhythm-track"><div class="rhythm-fill" style="width:{{item.score}}%"></div></div>
+            </div>
+          </div>
+          {{/each}}
+        </div>
+        <div class="rhythm-col early">
+          <div class="rhythm-col-title">早起榜</div>
+          {{each rhythm.early item}}
+          <div class="rhythm-row">
+            <span class="rhythm-rank">{{item.rank}}</span>
+            <div class="rhythm-main">
+              <div class="rhythm-line"><span class="rhythm-name">{{item.name}}</span><span class="rhythm-score">{{item.scoreText}}</span></div>
+              <div class="rhythm-track"><div class="rhythm-fill" style="width:{{item.score}}%"></div></div>
+            </div>
+          </div>
+          {{/each}}
+        </div>
+        <div class="rhythm-col health">
+          <div class="rhythm-col-title">养生榜</div>
+          {{each rhythm.health item}}
+          <div class="rhythm-row">
+            <span class="rhythm-rank">{{item.rank}}</span>
+            <div class="rhythm-main">
+              <div class="rhythm-line"><span class="rhythm-name">{{item.name}}</span><span class="rhythm-score">{{item.scoreText}}</span></div>
+              <div class="rhythm-track"><div class="rhythm-fill" style="width:{{item.score}}%"></div></div>
+            </div>
+          </div>
+          {{/each}}
+        </div>
+      </div>
+    </div>
+    {{/if}}
 
     <div class="section-card">
       <div class="section-title-row">

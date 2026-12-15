@@ -1,8 +1,8 @@
-<!--
+﻿<!--
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-08-19 21:26:57
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-14 23:03:25
+ * @LastEditTime: 2026-12-15 16:16:30
  * @FilePath: /kh-plugin/resources/help/help.md
  * @Description: kh插件帮助文档
  * 

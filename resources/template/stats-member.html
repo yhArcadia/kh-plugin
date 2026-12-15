@@ -2,12 +2,13 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-12-13 01:23:12
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-13 14:54:41
+ * @LastEditTime: 2026-12-15 16:17:38
  * @FilePath: /kh-plugin/resources/template/stats-member.html
  * @Description: 
  * 
  * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
 -->
+ 
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -343,6 +344,19 @@
   .hl-val { font-size: 20px; font-weight: 800; color: #0F172A; margin-top: 6px; }
   .hl-desc { font-size: 12px; color: #94A3B8; margin-top: 4px; }
 
+  /* Rhythm metrics */
+  .rhythm-metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .rhythm-metric { padding: 14px 16px; border: 1px solid #EEF2F6; border-radius: 14px; background: #F8FAFC; }
+  .rhythm-label { font-size: 12px; font-weight: 700; color: #64748B; }
+  .rhythm-val { margin-top: 4px; font-size: 24px; font-weight: 800; color: #0F172A; }
+  .rhythm-rank-text { margin-top: 2px; font-size: 12px; font-weight: 700; color: #0369A1; }
+  .rhythm-bar { height: 6px; margin-top: 8px; border-radius: 999px; background: #E9F0F7; overflow: hidden; }
+  .rhythm-fill { height: 100%; border-radius: 999px; background: #94A3B8; }
+  .rhythm-metric.night .rhythm-fill { background: linear-gradient(90deg, #A78BFA, #6366F1); }
+  .rhythm-metric.early .rhythm-fill { background: linear-gradient(90deg, #FCD34D, #F97316); }
+  .rhythm-metric.health .rhythm-fill { background: linear-gradient(90deg, #6EE7B7, #10B981); }
+  .rhythm-detail { margin-top: 6px; font-size: 11px; line-height: 1.5; color: #94A3B8; }
+
   /* Interactions (Member) */
   .interact-list { display: flex; flex-direction: column; gap: 12px; }
   .interact-row {
@@ -648,6 +662,38 @@
       </div>
       <canvas id="word-cloud" class="word-cloud"></canvas>
     </div>
+    {{if rhythm}}
+    <div class="section-card">
+      <div class="section-title-row">
+        <span class="section-title">作息排名</span>
+        <span class="section-sub" style="font-size:11px;color:#94A3B8;">与样本充足群友比较</span>
+      </div>
+      <div class="rhythm-metrics">
+        <div class="rhythm-metric night">
+          <div class="rhythm-label">熬夜指数</div>
+          <div class="rhythm-val">{{rhythm.night.scoreText}}</div>
+          <div class="rhythm-bar"><div class="rhythm-fill" style="width:{{rhythm.night.score}}%"></div></div>
+          <div class="rhythm-rank-text">群内第 {{rhythm.night.rank}}/{{rhythm.night.total}}</div>
+          <div class="rhythm-detail">{{rhythm.night.detail}}</div>
+        </div>
+        <div class="rhythm-metric early">
+          <div class="rhythm-label">早起指数</div>
+          <div class="rhythm-val">{{rhythm.early.scoreText}}</div>
+          <div class="rhythm-bar"><div class="rhythm-fill" style="width:{{rhythm.early.score}}%"></div></div>
+          <div class="rhythm-rank-text">群内第 {{rhythm.early.rank}}/{{rhythm.early.total}}</div>
+          <div class="rhythm-detail">{{rhythm.early.detail}}</div>
+        </div>
+        <div class="rhythm-metric health">
+          <div class="rhythm-label">养生指数</div>
+          <div class="rhythm-val">{{rhythm.health.scoreText}}</div>
+          <div class="rhythm-bar"><div class="rhythm-fill" style="width:{{rhythm.health.score}}%"></div></div>
+          <div class="rhythm-rank-text">群内第 {{rhythm.health.rank}}/{{rhythm.health.total}}</div>
+          <div class="rhythm-detail">{{rhythm.health.detail}}</div>
+        </div>
+      </div>
+    </div>
+    {{/if}}
+
     <div class="highlights-heading">双向互动搭子 <span class="section-sub">（互动最频繁的群友）</span></div>
     <div class="two-col">
       <div class="section-card">

@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-11-30 20:13:11
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-14 23:02:59
+ * @LastEditTime: 2026-12-15 16:16:38
  * @FilePath: /kh-plugin/apps/message-stats.js
  * @Description: 
  * 
@@ -31,6 +31,7 @@ import { canQueryMember } from '../utils/permission-policy.js';
 import { addBotAccounts, removeBotAccounts, manualBots } from '../services/message-stats/bots.js';
 import { buildGapReport } from '../services/message-stats/gap-report.js';
 import { dictWords, addDictWords, removeDictWords, parseWordCommand } from '../services/message-stats/wordcloud-dict.js';
+import { buildRhythmBoard, resolveRhythmPeriod, RHYTHM_MIN_MESSAGES, RHYTHM_MIN_ACTIVE_DAYS } from '../services/message-stats/rhythm.js';
 
 
 
@@ -145,6 +146,7 @@ export class MessageStats extends plugin {
       rule: [
         { reg: '^#?(?:发言统计群|群发言统计)(?:\\s|$)', fnc: 'groupStats' },
         { reg: '^#?(?:发言统计|kh发言)(?:\\s|$)', fnc: 'personalStats' },
+        { reg: '^#?作息榜', fnc: 'rhythmBoard' },
         { reg: '^#?(?:群关系网|群关系图)', fnc: 'groupRelations' },
         { reg: '^#?(?:关系网|关系图)', fnc: 'personalRelations' },
         { reg: '^#?(?:kh)?(?:添加人机|加入人机|人机添加)(?:\\s|$)', fnc: 'addBots' },
@@ -438,6 +440,17 @@ export class MessageStats extends plugin {
         pair.leftAvatar = avatars.get(Number(pair.leftId))?.avatar || '';
         pair.rightAvatar = avatars.get(Number(pair.rightId))?.avatar || '';
       }
+      try {
+        const board = buildRhythmBoard(recorder.store, gid, report.period.start, report.period.end);
+        if (board.eligibleCount > 0) {
+          report.fields.rhythm = {
+            eligibleCount: board.eligibleCount,
+            night: board.boards.night.slice(0, 5),
+            early: board.boards.early.slice(0, 5),
+            health: board.boards.health.slice(0, 5)
+          };
+        }
+      } catch (err) { log.w('作息榜计算失败', err); }
       await this.sendStatsReport(e, 'stats-group', report);
     } catch (err) {
       log.w('群发言统计生成失败', err);
@@ -477,10 +490,85 @@ export class MessageStats extends plugin {
       report.fields.avatar = avatars.get(Number(targetId))?.avatar || '';
       for (const item of report.fields.myInteractions) item.avatar = avatars.get(Number(item.id))?.avatar || '';
       for (const item of report.fields.interactionsToMe) item.avatar = avatars.get(Number(item.id))?.avatar || '';
+      try {
+        const board = buildRhythmBoard(recorder.store, gid, report.period.start, report.period.end);
+        if (board.eligibleCount > 0) {
+          const profile = {};
+          let eligible = true;
+          for (const kind of ['night', 'early', 'health']) {
+            const item = board.boards[kind].find(entry => entry.id === targetId);
+            if (!item) { eligible = false; break; }
+            profile[kind] = { rank: item.rank, total: board.eligibleCount, score: item.score, scoreText: item.scoreText, detail: item.detail };
+          }
+          if (eligible) report.fields.rhythm = profile;
+        }
+      } catch (err) { log.w('个人作息排名计算失败', err); }
       await this.sendStatsReport(e, 'stats-member', report);
     } catch (err) {
       log.w('个人发言统计生成失败', err);
       await e.reply('发言统计生成失败，请稍后再试');
+    }
+    return true;
+  }
+
+  async rhythmBoard(e) {
+    if (isDivingGroup(e, config) || config.userBlacklist.includes(Number(e.user_id))) return false;
+    const recorder = currentRecorder();
+    if (!recorder || recorder.phase !== '就绪' || !recorder.store) {
+      await e.reply('发言统计库未就绪，请稍后再试');
+      return true;
+    }
+    const gid = Number(e.group_id);
+    if (!Number.isSafeInteger(gid) || gid <= 0) { await e.reply('请在群内使用作息榜'); return true; }
+    if (!isGroupAllowed(gid, config)) { await e.reply('该群不在插件允许范围'); return true; }
+    const raw = String(e.msg ?? '').trim().replace(/^#/, '');
+    const commandAt = raw.indexOf('作息榜');
+    const rest = commandAt >= 0 ? raw.slice(commandAt + '作息榜'.length).trim() : '';
+    const tokens = rest ? rest.split(/\s+/) : [];
+    const kindMap = { 熬夜: 'night', 早起: 'early', 养生: 'health' };
+    let kind = null, days = null;
+    for (const token of tokens) {
+      if (kindMap[token]) kind = token;
+      else if (/^\d+天$/.test(token)) days = Number(token.slice(0, -1));
+      else { await e.reply('用法：#作息榜 [熬夜|早起|养生] [N天]'); return true; }
+    }
+    if (days !== null && (!Number.isSafeInteger(days) || days < 1 || days > config.messageStatsRetentionDays)) {
+      await e.reply('天数须在 1 到 ' + config.messageStatsRetentionDays + ' 之间');
+      return true;
+    }
+    try {
+      const period = resolveRhythmPeriod(recorder.store, gid, days);
+      if (period.empty) { await e.reply('该群暂无发言数据'); return true; }
+      const board = buildRhythmBoard(recorder.store, gid, period.start, period.end);
+      if (!board.eligibleCount) {
+        await e.reply('样本不足，暂无法生成作息榜（成员需发言 ≥' + RHYTHM_MIN_MESSAGES + ' 条且活跃 ≥' + RHYTHM_MIN_ACTIVE_DAYS + ' 天）');
+        return true;
+      }
+      const keys = kind ? [kindMap[kind]] : ['night', 'early', 'health'];
+      const titles = { night: '熬夜榜', early: '早起榜', health: '养生榜' };
+      const columns = keys.map(key => ({ key, title: titles[key], items: board.boards[key].slice(0, 10).map(item => ({ ...item })) }));
+      const rhythmIds = [...new Set(columns.flatMap(col => col.items.map(item => item.id)))];
+      const rhythmAvatars = await statsAvatars(rhythmIds);
+      for (const col of columns) {
+        for (const item of col.items) item.avatar = rhythmAvatars.get(Number(item.id))?.avatar || '';
+      }
+      const rangeText = days ? '最近 ' + days + ' 天' : '全部数据';
+      const subtitle = getGroupName(gid) + ' · ' + rangeText + ' · 仅统计样本充足成员（≥' + RHYTHM_MIN_MESSAGES + '条 / ≥' + RHYTHM_MIN_ACTIVE_DAYS + '天）';
+      let image = null, timer;
+      try {
+        image = await Promise.race([
+          screenshot('rhythm', randomUUID(), {
+            title: '作息榜', subtitle, columns, single: keys.length === 1,
+            footer: pluginFooter(), imgType: 'png'
+          }),
+          new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('作息榜渲染超时')), 15000); })
+        ]);
+      } catch (err) { log.w('作息榜渲染失败', err); }
+      finally { clearTimeout(timer); }
+      await e.reply(image || '作息榜渲染失败，请稍后再试');
+    } catch (err) {
+      log.w('作息榜生成失败', err);
+      await e.reply('作息榜生成失败，请稍后再试');
     }
     return true;
   }
