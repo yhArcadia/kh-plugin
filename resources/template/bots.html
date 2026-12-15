@@ -2,12 +2,13 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-12-13 20:03:39
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-14 18:37:48
+ * @LastEditTime: 2026-12-15 19:17:24
  * @FilePath: /kh-plugin/resources/template/bots.html
  * @Description: 人机名单模板
  * 
  * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
 -->
+ 
 <!doctype html>
 <html lang="zh-CN">
 
@@ -79,35 +80,36 @@
     }
 
     .list {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px 12px;
     }
 
     .row {
       display: flex;
       align-items: center;
-      gap: 14px;
-      padding: 12px 16px;
+      gap: 10px;
+      min-width: 0;
+      padding: 10px 12px;
       border: 1px solid #dce6f0;
       border-radius: 12px;
       background: #fff;
     }
 
     .index {
-      width: 26px;
-      flex: 0 0 26px;
+      width: 22px;
+      flex: 0 0 22px;
       color: #93a7bd;
-      font-size: 13px;
+      font-size: 12px;
       font-weight: 700;
       text-align: right;
       font-variant-numeric: tabular-nums;
     }
 
     .avatar {
-      width: 46px;
-      height: 46px;
-      flex: 0 0 46px;
+      width: 42px;
+      height: 42px;
+      flex: 0 0 42px;
       border-radius: 50%;
       overflow: hidden;
       background: #e8f0f8;
@@ -128,7 +130,7 @@
       width: 100%;
       height: 100%;
       color: #4d7aa8;
-      font-size: 19px;
+      font-size: 17px;
       font-weight: 700;
     }
 
@@ -140,7 +142,7 @@
     .name {
       overflow: hidden;
       color: #263548;
-      font-size: 17px;
+      font-size: 15px;
       font-weight: 700;
       line-height: 1.35;
       text-overflow: ellipsis;
@@ -148,17 +150,18 @@
     }
 
     .qq {
-      margin-top: 3px;
+      margin-top: 2px;
       color: #7d8da1;
       font-family: "SFMono-Regular", Consolas, monospace;
-      font-size: 13px;
+      font-size: 12px;
       font-variant-numeric: tabular-nums;
     }
 
     .added {
       flex: 0 0 auto;
       color: #93a7bd;
-      font-size: 12.5px;
+      font-size: 11px;
+      white-space: nowrap;
     }
 
     .empty {
