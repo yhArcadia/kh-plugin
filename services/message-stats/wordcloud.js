@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-12-14 17:39:04
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-14 19:26:21
+ * @LastEditTime: 2026-12-15 16:45:36
  * @FilePath: /kh-plugin/services/message-stats/wordcloud.js
  * @Description: 词云生成
  * 
@@ -249,4 +249,59 @@ export async function buildWordCloud(store, gid, {
     if (oldest) cache.delete(oldest[0]);
   }
   return value;
+}
+
+// 关键词使用情况：按“正文包含该词”统计群里各成员的出现次数（英文不区分大小写）
+export async function buildWordUsage(store, gid, {
+  start = 0, end = Math.floor(Date.now() / 1000) + 1, word = '', config = null, limit = 100
+} = {}) {
+  const numericGid = Number(gid);
+  const keyword = String(word ?? '').trim();
+  if (!canWordCloud(config, numericGid)) {
+    return { enabled: false, word: keyword, users: [], userCount: 0, totalCount: 0, totalMessages: 0, source: 'off', note: '正文留存未开启' };
+  }
+  if (!keyword) {
+    return { enabled: true, word: '', users: [], userCount: 0, totalCount: 0, totalMessages: 0, note: '关键词为空' };
+  }
+  const rows = store.read(
+    'SELECT user_id, text FROM message_texts WHERE group_id=? AND occurred_at>=? AND occurred_at<? AND ' + notBotSql('user_id') +
+    ' ORDER BY occurred_at DESC LIMIT ' + (MAX_TEXTS + 1),
+    [numericGid, start, end]
+  );
+  const sampled = rows.length > MAX_TEXTS;
+  const texts = sampled ? rows.slice(0, MAX_TEXTS) : rows;
+  const needle = keyword.toLowerCase();
+  const counts = new Map();
+  let totalCount = 0, totalMessages = 0;
+  for (const row of texts) {
+    const text = cleanText(row.text).toLowerCase();
+    if (!text.includes(needle)) continue;
+    let count = 0, from = 0;
+    while (true) {
+      const at = text.indexOf(needle, from);
+      if (at < 0) break;
+      count++;
+      from = at + needle.length;
+    }
+    if (!count) continue;
+    totalCount += count;
+    totalMessages++;
+    const uid = Number(row.user_id);
+    counts.set(uid, (counts.get(uid) || 0) + count);
+  }
+  let names = new Map();
+  try { names = store.memberNames(numericGid) || new Map(); } catch { /* ignore */ }
+  const sorted = [...counts.entries()]
+    .map(([id, count]) => ({ id, name: names.get(id) || names.get(String(id)) || String(id), count }))
+    .sort((a, b) => (b.count - a.count) || (a.id - b.id));
+  return {
+    enabled: true,
+    word: keyword,
+    users: sorted.slice(0, Math.max(1, Number(limit) || 100)),
+    userCount: sorted.length,
+    totalCount,
+    totalMessages,
+    sampled,
+    note: sampled ? '已取样最近 ' + MAX_TEXTS + ' 条正文' : '基于已留存正文'
+  };
 }

@@ -17,6 +17,7 @@ export default {
   notifyGroups: '实时推送群',
   maxNotifyRenderLength: '实时推送记录数',
   monitorCD: '实时检测冷却（秒）',
+  wordcloudRankLimit: '词云排行人数',
   rankLimit: '排行榜人数',
   groupWhitelist: '群白名单',
   groupBlacklist: '群黑名单',

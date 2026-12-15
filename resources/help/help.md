@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-08-19 21:26:57
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-15 16:16:30
+ * @LastEditTime: 2026-12-15 16:45:12
  * @FilePath: /kh-plugin/resources/help/help.md
  * @Description: kh插件帮助文档
  * 
@@ -63,6 +63,9 @@
 - `#查看人机` / `#人机列表`：出图查看当前名单（头像、昵称、QQ）。
 - `#词云排除词 [添加/删除 词...]`：维护词云的排除词；不带动作时为查看。
 - `#词云专有词 [添加/删除 词...]`：维护词云的专有词，让自定义词不被切开；不带动作时为查看。
+- `#词云`：查看自己的词云
+- `#群词云` / `#词云群`：查看全群词云。
+- `#词云 某词`：查看全群使用该词最多的 Top N 成员。
 
 # 插件管理
 

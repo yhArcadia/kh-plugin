@@ -88,6 +88,7 @@ export const defaultConfig = Object.freeze({
   leaveNoticeGroups: [],
   maxNotifyRenderLength: 2,
   monitorCD: 600,
+  wordcloudRankLimit: 20,
   rankLimit: 50,
   renderScale: 120,
   groupWhitelist: [],
@@ -102,7 +103,7 @@ export const defaultConfig = Object.freeze({
 
 const configFields = Object.freeze(Object.keys(defaultConfig));
 const hiddenTextFields = new Set(['messageStatsRetainText', 'messageStatsTextGroups', 'messageStatsTextRetentionDays', 'messageStatsTextPerUser']);
-const numericFields = new Set(['maxSaveLength', 'maxRenderLength', 'reverseHistoryThreshold', 'maxNotifyRenderLength', 'monitorCD', 'rankLimit', 'renderScale',
+const numericFields = new Set(['maxSaveLength', 'maxRenderLength', 'reverseHistoryThreshold', 'maxNotifyRenderLength', 'monitorCD', 'wordcloudRankLimit', 'rankLimit', 'renderScale',
   'messageStatsRetentionDays', 'messageStatsTextRetentionDays', 'messageStatsTextPerUser', 'messageStatsHourlyDays', 'messageStatsBackfillDays', 'messageStatsAutoBackfillDays', 'messageStatsRelationMembers']);
 const arrayFields = new Set(['linkedGroups', 'autoUpdateGroups', 'notifyGroups', 'leaveNoticeGroups', 'groupWhitelist', 'groupBlacklist', 'userBlacklist', 'divingGroups',
   'messageStatsExcludeGroups', 'messageStatsTextGroups']);
@@ -185,6 +186,7 @@ function normalize(raw = {}, fallbacks = defaultConfig) {
       value = Math.max(0, Math.floor(Number(value) || 0));
       if (field === 'maxSaveLength') value = Math.max(1, value);
       if (field === 'rankLimit') value = Math.min(500, Math.max(1, value));
+      if (field === 'wordcloudRankLimit') value = Math.min(50, Math.max(1, value));
     }
     if (arrayFields.has(field)) {
       if (!Array.isArray(value)) value = [];

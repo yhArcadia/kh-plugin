@@ -30,6 +30,13 @@ export default [
         bottomHelpMessage: '普通开合卡显示最近几条；大写KH会绕过此限制从而渲染完整的全部记录。'
     },
     {
+        field: 'wordcloudRankLimit',
+        label: labels.wordcloudRankLimit,
+        component: 'InputNumber',
+        componentProps: { min: 1, max: 50 },
+        bottomHelpMessage: '词云指令下方「词汇使用排行 / 使用某词最多的成员」显示前 N 个。'
+    },
+    {
         field: 'rankLimit',
         label: labels.rankLimit,
         component: 'InputNumber',

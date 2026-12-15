@@ -1,0 +1,349 @@
+<!--
+ * @Author: 渔火Arcadia  https://github.com/yhArcadia
+ * @Date: 2026-12-15 16:37:42
+ * @LastEditors: 渔火Arcadia
+ * @LastEditTime: 2026-12-15 16:45:19
+ * @FilePath: /kh-plugin/resources/template/wordcloud.html
+ * @Description: 
+ * 
+ * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
+-->
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>词云</title>
+    <style>{{@khFontCss}}</style>
+    <style>
+      *, *::before, *::after { box-sizing: border-box; }
+      body {
+        margin: 0;
+        width: 900px;
+        background: #eef3f8;
+        color: #263548;
+        font-family: "KHUnified", "Helvetica Neue", Helvetica, "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      .container { width: 860px; margin: 0 auto; padding: 20px 0 24px; }
+      .card {
+        padding: 22px 24px 20px;
+        border: 1px solid #dce6f0;
+        border-radius: 20px;
+        background: #ffffff;
+        box-shadow: 0 8px 24px rgba(48, 72, 96, 0.08);
+      }
+      .header { text-align: center; margin-bottom: 16px; }
+      .title { font-size: 28px; font-weight: 800; color: #0f172a; letter-spacing: 0.2px; }
+      .subtitle { margin-top: 8px; font-size: 12.5px; color: #64748b; }
+      .cloud-card { padding: 12px 14px; border: 1px solid #e8eef6; border-radius: 16px; background: #f8fafc; }
+      .word-cloud { display: block; width: 100%; height: auto; }
+      .section { margin-top: 18px; }
+      .section-title { display: flex; align-items: baseline; gap: 8px; margin-bottom: 12px; font-size: 18px; font-weight: 800; color: #0f172a; }
+      .section-sub { font-size: 11px; font-weight: 500; color: #94a3b8; }
+      .row { display: flex; align-items: center; min-height: 56px; margin-bottom: 12px; }
+      .row:last-child { margin-bottom: 0; }
+      .rank-num { width: 42px; flex-shrink: 0; font-size: 22px; font-weight: 800; font-style: italic; color: #94a3b8; }
+      .rank-num.small { font-size: 17px; letter-spacing: -0.5px; }
+      .rank-num.mini { font-size: 14px; letter-spacing: -0.5px; }
+      .avatar {
+        width: 46px;
+        height: 46px;
+        flex-shrink: 0;
+        margin-right: 14px;
+        border-radius: 50%;
+        object-fit: cover;
+        background: #f1f5f9;
+        border: 2px solid #ffffff;
+        box-shadow: 0 1px 4px rgba(15, 23, 42, 0.1);
+      }
+      .avatar-fallback { display: flex; align-items: center; justify-content: center; color: #64748b; font-size: 16px; font-weight: 800; }
+      .bar-container {
+        position: relative;
+        flex: 1;
+        height: 40px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 14px;
+        border-radius: 10px;
+        background: #f8fafc;
+        overflow: hidden;
+      }
+      .bar { position: absolute; left: 0; top: 0; height: 100%; border-radius: 10px; z-index: 1; }
+      .bar.word { background: linear-gradient(90deg, #bae6fd, #7dd3fc); }
+      .bar.person { background: linear-gradient(90deg, #c7d2fe, #a5b4fc); }
+      .name { position: relative; z-index: 2; font-size: 16px; font-weight: 700; color: #334155; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 75%; }
+      .score { position: relative; z-index: 2; flex-shrink: 0; margin-left: 10px; font-size: 14px; font-weight: 600; color: #64748b; }
+      .keyword-card {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        margin-bottom: 16px;
+        padding: 14px 18px;
+        border: 1px solid #e0f2fe;
+        border-radius: 16px;
+        background: #f0f9ff;
+      }
+      .keyword-word { font-size: 26px; font-weight: 800; color: #0369a1; }
+      .keyword-meta { font-size: 12.5px; color: #64748b; }
+      .footer { margin-top: 16px; text-align: center; font-size: 11.5px; color: #94a3b8; }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <div class="card">
+        <div class="header">
+          <div class="title">{{title}}</div>
+          <div class="subtitle">{{subtitle}}</div>
+        </div>
+
+        {{if mode === 'wordcloud'}}
+        <div class="cloud-card">
+          <canvas id="word-cloud" class="word-cloud"></canvas>
+        </div>
+        <div class="section">
+          <div class="section-title">词汇使用排行 <span class="section-sub">Top {{rankLimit}} · 按出现次数</span></div>
+          {{each wordRank item}}
+          <div class="row">
+            <div class="rank-num {{if item.rank >= 100}}mini{{else if item.rank >= 10}}small{{/if}}">#{{item.rank}}</div>
+            <div class="bar-container">
+              <div class="bar word" style="width: {{item.barWidth}}%;"></div>
+              <div class="name">{{item.text}}</div>
+              <div class="score">{{item.count}} 次</div>
+            </div>
+          </div>
+          {{/each}}
+        </div>
+        {{/if}}
+
+        {{if mode === 'keyword'}}
+        <div class="keyword-card">
+          <div class="keyword-word">「{{keyword}}」</div>
+          <div class="keyword-meta">共出现 {{totalCount}} 次 · {{userCount}} 人使用</div>
+        </div>
+        <div class="section">
+          <div class="section-title">使用排行 <span class="section-sub">Top {{rankLimit}} · 按出现次数</span></div>
+          {{each keywordRank item}}
+          <div class="row">
+            <div class="rank-num {{if item.rank >= 100}}mini{{else if item.rank >= 10}}small{{/if}}">#{{item.rank}}</div>
+            {{if item.avatar}}<img class="avatar" src="{{item.avatar}}" alt="">{{else}}<div class="avatar avatar-fallback">{{item.initial}}</div>{{/if}}
+            <div class="bar-container">
+              <div class="bar person" style="width: {{item.barWidth}}%;"></div>
+              <div class="name">{{item.name}}</div>
+              <div class="score">{{item.count}} 次</div>
+            </div>
+          </div>
+          {{/each}}
+        </div>
+        {{/if}}
+
+      </div>
+      <div class="footer">{{footer}}</div>
+    </div>
+
+    {{if mode === 'wordcloud'}}
+    <script>
+    (function () {
+      const source = {{@ cloudJson}};
+      const canvas = document.getElementById('word-cloud');
+      if (!canvas || !Array.isArray(source) || !source.length) return;
+      const container = canvas.parentElement;
+
+      function renderDenseWordCloud(canvas, words) {
+        if (!canvas || !Array.isArray(words) || !words.length) return;
+        canvas.style.width = '100%';
+        canvas.style.height = 'auto';
+        const W = Math.max(320, Math.floor(canvas.clientWidth || container.clientWidth || 760));
+        const H = 380;
+        const dpr = 2;
+        canvas.width = W * dpr;
+        canvas.height = H * dpr;
+        const ctx = canvas.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, W, H);
+
+        let seed = 20261213;
+        function rand() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
+
+        const paletteHigh = ['#0369A1', '#0F766E', '#1D4ED8', '#C2410C', '#0284C7'];
+        const paletteMid = ['#0EA5E9', '#2563EB', '#0D9488', '#EA580C', '#4F46E5', '#0284C7'];
+        const paletteLow = ['#475569', '#38BDF8', '#60A5FA', '#14B8A6', '#F97316', '#64748B'];
+
+        const sorted = words.filter(w => w && w.word && w.weight > 0)
+          .sort((a, b) => b.weight - a.weight).slice(0, 250);
+        if (!sorted.length) return;
+        const maxW = sorted[0].weight, minW = sorted[sorted.length - 1].weight;
+        const logMax = Math.log(maxW + 1), logMin = Math.log(minW + 1);
+        const logSpan = logMax - logMin || 1;
+        const maxFont = Math.min(Math.floor(H * 0.30), 108);
+        const minFont = 12;
+
+        const CELL = 3;
+        const GW = Math.ceil(W / CELL), GH = Math.ceil(H / CELL);
+        const mask = new Uint8Array(GW * GH);
+        const integral = new Int32Array((GW + 1) * (GH + 1));
+        function rebuildIntegral() {
+          const stride = GW + 1;
+          for (let y = 1; y <= GH; y++) {
+            let rowSum = 0;
+            const mOff = (y - 1) * GW, iOff = y * stride, pOff = (y - 1) * stride;
+            for (let x = 1; x <= GW; x++) { rowSum += mask[mOff + x - 1]; integral[iOff + x] = integral[pOff + x] + rowSum; }
+          }
+        }
+        function isAreaFree(x, y, w, h) {
+          const gx0 = Math.floor(x / CELL), gy0 = Math.floor(y / CELL);
+          const gx1 = Math.ceil((x + w) / CELL), gy1 = Math.ceil((y + h) / CELL);
+          if (gx0 < 0 || gy0 < 0 || gx1 > GW || gy1 > GH) return false;
+          const stride = GW + 1;
+          const sum = integral[gy1 * stride + gx1] - integral[gy0 * stride + gx1] -
+            integral[gy1 * stride + gx0] + integral[gy0 * stride + gx0];
+          return sum === 0;
+        }
+        const off = document.createElement('canvas');
+        const offCtx = off.getContext('2d', { willReadFrequently: true });
+        const boxCache = new Map();
+        function rasterizeWord(text, fontSize, vertical, isBold) {
+          const cacheKey = text + '|' + fontSize + '|' + (vertical ? 1 : 0) + '|' + (isBold ? 1 : 0);
+          if (boxCache.has(cacheKey)) return boxCache.get(cacheKey);
+          const font = `${isBold ? '800' : '600'} ${fontSize}px KHUnified, "PingFang SC", "Microsoft YaHei", sans-serif`;
+          offCtx.font = font;
+          const m = offCtx.measureText(text);
+          const textW = Math.ceil(m.width);
+          const textH = Math.ceil(fontSize * 1.15);
+          const pad = 4;
+          const bw = (vertical ? textH : textW) + pad * 2;
+          const bh = (vertical ? textW : textH) + pad * 2;
+          if (bw >= W - 2 || bh >= H - 2) return null;
+          off.width = bw; off.height = bh;
+          offCtx.clearRect(0, 0, bw, bh);
+          offCtx.font = font;
+          offCtx.fillStyle = '#000';
+          offCtx.textAlign = 'center';
+          offCtx.textBaseline = 'middle';
+          offCtx.save();
+          offCtx.translate(bw / 2, bh / 2);
+          if (vertical) offCtx.rotate(-Math.PI / 2);
+          offCtx.fillText(text, 0, 0);
+          offCtx.restore();
+          const img = offCtx.getImageData(0, 0, bw, bh).data;
+          let minX = bw, minY = bh, maxX = -1, maxY = -1;
+          for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
+            if (img[(y * bw + x) * 4 + 3] > 20) { if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y; }
+          }
+          if (maxX < minX) return null;
+          const box = { font, bw, bh, minX, minY, cw: maxX - minX + 1, ch: maxY - minY + 1, img };
+          boxCache.set(cacheKey, box);
+          return box;
+        }
+        function stampMask(px, py, box, margin) {
+          const { bw, minX, minY, cw, ch, img } = box;
+          for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
+            if (img[((minY + y) * bw + (minX + x)) * 4 + 3] > 20) {
+              const gx = Math.floor((px + x) / CELL), gy = Math.floor((py + y) / CELL);
+              const ex = Math.ceil(margin / CELL), ey = Math.ceil(margin / CELL);
+              const y0 = Math.max(0, gy - ey), y1 = Math.min(GH - 1, gy + ey);
+              const x0 = Math.max(0, gx - ex), x1 = Math.min(GW - 1, gx + ex);
+              for (let my = y0; my <= y1; my++) { const row = my * GW; for (let mx = x0; mx <= x1; mx++) mask[row + mx] = 1; }
+            }
+          }
+        }
+        const aspect = W / H;
+        function findPosition(cw, ch, useSpiral) {
+          const maxX = W - cw - 1, maxY = H - ch - 1;
+          if (maxX < 1 || maxY < 1) return null;
+          if (useSpiral) {
+            const cx = Math.floor(maxX * (0.42 + rand() * 0.16));
+            const cy = Math.floor(maxY * (0.42 + rand() * 0.16));
+            const startAngle = rand() * Math.PI * 2;
+            for (let i = 0; i < 2200; i++) {
+              const t = i * 0.35;
+              const r = 1.6 * t;
+              const x = Math.round(cx + Math.cos(t + startAngle) * r * aspect);
+              const y = Math.round(cy + Math.sin(t + startAngle) * r);
+              if (isAreaFree(x, y, cw, ch)) return { x, y };
+            }
+          }
+          for (let attempt = 0; attempt < 2000; attempt++) {
+            const x = 1 + Math.floor(rand() * Math.max(1, maxX - 1));
+            const y = 1 + Math.floor(rand() * Math.max(1, maxY - 1));
+            if (isAreaFree(x, y, cw, ch)) return { x, y };
+          }
+          const step = cw > 70 ? 5 : 4;
+          let chosen = null, count = 0;
+          for (let y = 1; y <= maxY; y += step) {
+            for (let x = 1; x <= maxX; x += step) {
+              if (!isAreaFree(x, y, cw, ch)) continue;
+              count++;
+              if (rand() * count < 1) chosen = { x, y };
+            }
+          }
+          return chosen;
+        }
+        function placeSingleWord(text, startFontSize, idx, isFiller) {
+          let fontSize = startFontSize;
+          const isBold = !isFiller && idx < 40;
+          const useSpiral = !isFiller && idx < 70;
+          const localMinFont = isFiller ? 11 : minFont;
+          let tries = 0;
+          while (fontSize >= localMinFont && tries < 3) {
+            tries++;
+            const margin = fontSize >= 60 ? 2 : 1;
+            const tryVerticalFirst = (idx >= 5 || isFiller) && text.length <= 4 && rand() < 0.28;
+            const dirs = tryVerticalFirst ? [true, false] : [false, true];
+            for (const vertical of dirs) {
+              const box = rasterizeWord(text, fontSize, vertical, isBold);
+              if (!box) continue;
+              const pos = findPosition(box.cw, box.ch, useSpiral);
+              if (!pos) continue;
+              const pal = isFiller ? paletteLow : (idx < 8 ? paletteHigh : idx < 50 ? paletteMid : paletteLow);
+              const color = pal[Math.floor(rand() * pal.length)];
+              ctx.save();
+              ctx.font = box.font;
+              ctx.fillStyle = color;
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              const drawCx = pos.x - box.minX + box.bw / 2;
+              const drawCy = pos.y - box.minY + box.bh / 2;
+              ctx.translate(drawCx, drawCy);
+              if (vertical) ctx.rotate(-Math.PI / 2);
+              ctx.fillText(text, 0, 0);
+              ctx.restore();
+              stampMask(pos.x, pos.y, box, margin);
+              rebuildIntegral();
+              return true;
+            }
+            fontSize = Math.floor(fontSize * 0.92);
+          }
+          return false;
+        }
+
+        for (let idx = 0; idx < sorted.length; idx++) {
+          const item = sorted[idx];
+          const logNorm = (Math.log(item.weight + 1) - logMin) / logSpan;
+          const rankNorm = 1 - idx / sorted.length;
+          const weightScore = logNorm * 0.55 + Math.pow(rankNorm, 1.2) * 0.45;
+          const initFont = Math.round(minFont + weightScore * (maxFont - minFont));
+          placeSingleWord(item.word, initFont, idx, false);
+        }
+        let consecutiveFails = 0, cursor = 0;
+        const maxFillerWords = 40;
+        for (let f = 0; f < maxFillerWords && consecutiveFails < 15; f++) {
+          const item = sorted[cursor % sorted.length];
+          cursor++;
+          const fillerSize = Math.round(12 + rand() * 5);
+          const ok = placeSingleWord(item.word, fillerSize, cursor, true);
+          if (ok) consecutiveFails = 0;
+          else consecutiveFails++;
+        }
+      }
+
+      if (document.fonts && document.fonts.load) {
+        Promise.all([document.fonts.load('600 16px KHUnified'), document.fonts.load('800 40px KHUnified')])
+          .then(() => document.fonts.ready).then(() => renderDenseWordCloud(canvas, source)).catch(() => renderDenseWordCloud(canvas, source));
+      } else renderDenseWordCloud(canvas, source);
+    })();
+    </script>
+    {{/if}}
+  </body>
+</html>

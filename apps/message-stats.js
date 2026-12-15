@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-11-30 20:13:11
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-15 16:16:38
+ * @LastEditTime: 2026-12-15 16:42:32
  * @FilePath: /kh-plugin/apps/message-stats.js
  * @Description: 
  * 
@@ -20,7 +20,7 @@ import { log } from '../utils/logger.js';
 import { parseQuery } from '../services/message-stats/query.js';
 import { buildFocusGraph, buildRelationGraph, parseRelationGraphArgs, withMutualAvatars } from '../services/message-stats/relations.js';
 import { buildGroupStats, buildMemberStats, parseStatsArgs } from '../services/message-stats/report.js';
-import { buildWordCloud } from '../services/message-stats/wordcloud.js';
+import { buildWordCloud, canWordCloud, buildWordUsage } from '../services/message-stats/wordcloud.js';
 import { getGroupName } from '../utils/group-name.js';
 import { attachMemberAvatars } from '../utils/member-avatar.js';
 import { backfillCoverage } from '../services/message-stats/backfill.js';
@@ -156,6 +156,7 @@ export class MessageStats extends plugin {
         { reg: '^#?(?:kh)?词云排除词', fnc: 'wordStop' },
         { reg: '^#?(?:kh)?词云专有词', fnc: 'wordCustom' },
         { reg: '^#?(?:kh)?词云配置$', fnc: 'wordConfig' },
+        { reg: '^#?(?:群词云|词云群|词云)', fnc: 'wordCloudCommand' },
         { reg: '^#kh补录(?:\\s*\\d+天)?$', fnc: 'backfill' },
         { reg: '^#kh强制补录(?:\\s*\\d+天)?$', fnc: 'forceBackfill' },
         { reg: '^#kh(?:备份$|清理过期统计$|清空正文(?:\\s*确认)?$|导出发言(?:\\s|$))', fnc: 'maintain' }]
@@ -573,6 +574,138 @@ export class MessageStats extends plugin {
     return true;
   }
 
+  async wordCloudCommand(e) {
+    if (isDivingGroup(e, config) || config.userBlacklist.includes(Number(e.user_id))) return false;
+    const recorder = currentRecorder();
+    if (!recorder || recorder.phase !== '就绪' || !recorder.store) {
+      await e.reply('发言统计库未就绪，请稍后再试');
+      return true;
+    }
+    const gid = Number(e.group_id);
+    if (!Number.isSafeInteger(gid) || gid <= 0) { await e.reply('请在群内使用词云'); return true; }
+    if (!isGroupAllowed(gid, config)) { await e.reply('该群不在插件允许范围'); return true; }
+    if (!canWordCloud(config, gid)) {
+      await e.reply('词云功能未开启：请先在配置中开启「保存消息正文」并确认授权文件');
+      return true;
+    }
+    let rankLimit = Math.min(50, Math.max(1, Number(config.wordcloudRankLimit) || 20));
+    const raw = String(e.msg ?? '').trim().replace(/^#/, '');
+    const groupMode = /^(?:群词云|词云群)/.test(raw);
+    let text = groupMode ? raw.replace(/^(?:群词云|词云群)/, '') : raw.replace(/^词云/, '');
+    text = text.replace(/\[CQ:[^\]]*\]/g, ' ').replace(/@\S+/g, ' ').replace(/\s+/g, ' ').trim();
+    const tokens = text ? text.split(/\s+/) : [];
+    const maxDays = Math.max(1, Number(config.messageStatsRetentionDays) || 730);
+    let days = null;
+    const args = [];
+    for (const token of tokens) {
+      if (token === '全部') { days = null; continue; }
+      const dayMatch = token.match(/^(\d+)天$/);
+      if (dayMatch) {
+        const value = Number(dayMatch[1]);
+        if (!Number.isSafeInteger(value) || value < 1 || value > maxDays) {
+          await e.reply('天数须在 1 到 ' + maxDays + ' 之间');
+          return true;
+        }
+        days = value;
+        continue;
+      }
+      args.push(token);
+    }
+    if (args.length && /^\d+$/.test(args[0])) {
+      const override = Number(args[0]);
+      if (override < 1 || override > 50) { await e.reply('排行人数须在 1 到 50 之间'); return true; }
+      rankLimit = override;
+      args.shift();
+    }
+    const keyword = args.join(' ').trim();
+    const end = Math.floor(Date.now() / 1000) + 1;
+    const start = days ? end - days * 86400 : 0;
+    const periodText = days ? '最近 ' + days + ' 天' : '全部数据';
+    const targets = relationTargetIds(e);
+
+    if (keyword) {
+      if (keyword.length > 32) { await e.reply('关键词太长了，请控制在 32 字以内'); return true; }
+      try {
+        const usage = await buildWordUsage(recorder.store, gid, {
+          start, end, word: keyword, config, limit: rankLimit
+        });
+        if (!usage.enabled) { await e.reply('词云功能未开启：请先在配置中开启「保存消息正文」并确认授权文件'); return true; }
+        if (!usage.userCount) { await e.reply('没有找到使用「' + keyword + '」的正文'); return true; }
+        const maxCount = usage.users[0]?.count || 1;
+        const avatars = await statsAvatars(usage.users.map(user => user.id));
+        const keywordRank = usage.users.map((user, index) => ({
+          rank: index + 1, id: user.id, name: user.name, count: user.count,
+          initial: String(user.name || '?').slice(0, 1),
+          avatar: avatars.get(Number(user.id))?.avatar || '',
+          barWidth: Math.max(6, Math.round(user.count / maxCount * 100))
+        }));
+        await this.sendWordCloudCard(e, {
+          mode: 'keyword',
+          title: '关键词使用排行',
+          subtitle: getGroupName(gid) + ' · ' + periodText,
+          keyword,
+          totalCount: usage.totalCount,
+          totalMessages: usage.totalMessages,
+          userCount: usage.userCount,
+          keywordRank,
+          rankLimit,
+          note: usage.note
+        });
+      } catch (err) {
+        log.w('词云关键词查询失败', err);
+        await e.reply('词云查询失败，请稍后再试');
+      }
+      return true;
+    }
+
+    let targetId = null;
+    if (!groupMode) {
+      if (targets.length) {
+        targetId = Number(targets[0]);
+        if (!canQueryMember(e, targetId, config.messageStatsOthersDetail)) {
+          await e.reply('没有权限查看他人的词云（可在锅巴调整「查看他人发言统计」权限）');
+          return true;
+        }
+      } else {
+        targetId = Number(e.user_id);
+      }
+    }
+    try {
+      const cloud = await buildWordCloud(recorder.store, gid, {
+        start, end, userId: targetId, config
+      });
+      if (!cloud.enabled) { await e.reply('词云功能未开启：请先在配置中开启「保存消息正文」并确认授权文件'); return true; }
+      if (!cloud.words.length) { await e.reply('没有可用的词云数据（可能正文留存不足或发言太少）'); return true; }
+      const maxCount = cloud.words[0]?.count || 1;
+      const wordRank = cloud.words.slice(0, rankLimit).map((word, index) => ({
+        rank: index + 1, text: word.text, initial: String(word.text).slice(0, 1).toUpperCase(),
+        count: word.count, barWidth: Math.max(6, Math.round(word.count / maxCount * 100))
+      }));
+      let title = '群聊词云';
+      if (!groupMode) {
+        if (targetId === Number(e.user_id)) title = '我的词云';
+        else {
+          const names = recorder.store.memberNames(gid) || new Map();
+          const targetName = names.get(targetId) || names.get(String(targetId)) || String(targetId);
+          title = targetName + ' 的词云';
+        }
+      }
+      await this.sendWordCloudCard(e, {
+        mode: 'wordcloud',
+        title,
+        subtitle: getGroupName(gid) + ' · ' + periodText,
+        wordRank,
+        cloudJson: JSON.stringify(cloud.words.slice(0, 200).map(word => ({ word: word.text, weight: word.count }))),
+        rankLimit,
+        note: cloud.note
+      });
+    } catch (err) {
+      log.w('词云生成失败', err);
+      await e.reply('词云生成失败，请稍后再试');
+    }
+    return true;
+  }
+
   async addBots(e) {
     if (isDivingGroup(e, config)) return false;
     if (!e.isMaster) { await e.reply('只有 Bot 主人可以维护人机名单'); return true; }
@@ -724,6 +857,23 @@ export class MessageStats extends plugin {
     } catch (err) { log.w('空洞检查渲染失败', err); }
     await e.reply(image || '空洞检查渲染失败，请稍后再试');
     return true;
+  }
+
+  async sendWordCloudCard(e, payload) {
+    let image = null, timer;
+    try {
+      image = await Promise.race([
+        screenshot('wordcloud', randomUUID(), {
+          ...payload,
+          bodyScale: bodyScale(config.renderScale),
+          footer: pluginFooter(),
+          imgType: 'png'
+        }),
+        new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('词云渲染超时')), 20000); })
+      ]);
+    } catch (err) { log.w('词云卡片渲染失败', err); }
+    finally { clearTimeout(timer); }
+    await e.reply(image || '词云渲染失败，请稍后再试');
   }
 
   async sendStatsReport(e, templateName, report) {
