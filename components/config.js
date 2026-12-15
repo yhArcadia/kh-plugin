@@ -2,12 +2,13 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-08-12 18:26:02
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-02 22:43:39
+ * @LastEditTime: 2026-12-15 19:00:04
  * @FilePath: /kh-plugin/components/config.js
  * @Description: 配置文件管理
  * 
  * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
  */
+
 import fs from 'node:fs';
 import path from 'node:path';
 import YAML from 'yaml';
@@ -186,7 +187,7 @@ function normalize(raw = {}, fallbacks = defaultConfig) {
       value = Math.max(0, Math.floor(Number(value) || 0));
       if (field === 'maxSaveLength') value = Math.max(1, value);
       if (field === 'rankLimit') value = Math.min(500, Math.max(1, value));
-      if (field === 'wordcloudRankLimit') value = Math.min(50, Math.max(1, value));
+      if (field === 'wordcloudRankLimit') value = Math.min(100, Math.max(1, value));
     }
     if (arrayFields.has(field)) {
       if (!Array.isArray(value)) value = [];

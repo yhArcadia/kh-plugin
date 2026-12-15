@@ -2,12 +2,13 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-09-01 19:24:51
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-09-01 19:43:13
+ * @LastEditTime: 2026-12-15 19:00:10
  * @FilePath: /kh-plugin/guoba/schemas/tab-basic.js
  * @Description: 基础设置页面
  * 
  * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
  */
+
 import labels from './labels.js';
 
 export default [
@@ -33,7 +34,7 @@ export default [
         field: 'wordcloudRankLimit',
         label: labels.wordcloudRankLimit,
         component: 'InputNumber',
-        componentProps: { min: 1, max: 50 },
+        componentProps: { min: 1, max: 100 },
         bottomHelpMessage: '词云指令下方「词汇使用排行 / 使用某词最多的成员」显示前 N 个。'
     },
     {

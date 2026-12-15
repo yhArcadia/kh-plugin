@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-12-14 17:39:04
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-15 16:45:36
+ * @LastEditTime: 2026-12-14 19:26:21
  * @FilePath: /kh-plugin/services/message-stats/wordcloud.js
  * @Description: 词云生成
  * 
@@ -165,7 +165,7 @@ function loadTexts(store, gid, start, end, userId, limit) {
 }
 
 function cacheKey(gid, userId, start, end, stat) {
-  return [gid, userId || 0, start, end, stat?.n || 0, stat?.last || 0, exclusionSignature(), dictSignature()].join(':');
+  return [gid, userId || 0, start, end, stat?.n || 0, stat?.first || 0, stat?.last || 0, exclusionSignature(), dictSignature()].join(':');
 }
 
 export function canWordCloud(config, gid) {
@@ -181,12 +181,12 @@ export async function buildWordCloud(store, gid, {
   const numericGid = Number(gid);
   const targetId = userId ? Number(userId) : null;
   if (!canWordCloud(config, numericGid)) {
-    return { enabled: false, words: [], totalTexts: 0, source: 'off', note: '正文留存未开启' };
+    return { enabled: false, words: [], totalTexts: 0, dataFrom: 0, dataTo: 0, source: 'off', note: '正文留存未开启' };
   }
   const statParams = [numericGid, start, end];
-  let statSql = 'SELECT COUNT(*) AS n, MAX(occurred_at) AS last FROM message_texts WHERE group_id=? AND occurred_at>=? AND occurred_at<? AND ' + notBotSql('user_id', targetId ? [targetId] : []);
+  let statSql = 'SELECT COUNT(*) AS n, MIN(occurred_at) AS first, MAX(occurred_at) AS last FROM message_texts WHERE group_id=? AND occurred_at>=? AND occurred_at<? AND ' + notBotSql('user_id', targetId ? [targetId] : []);
   if (targetId) { statSql += ' AND user_id=?'; statParams.push(targetId); }
-  const stat = store.read(statSql, statParams)[0] || { n: 0, last: 0 };
+  const stat = store.read(statSql, statParams)[0] || { n: 0, first: 0, last: 0 };
   const key = cacheKey(numericGid, targetId, start, end, stat);
   const cached = cache.get(key);
   if (cached && Date.now() - cached.at < CACHE_TTL) return cached.value;
@@ -239,6 +239,8 @@ export async function buildWordCloud(store, gid, {
     enabled: true,
     source,
     totalTexts,
+    dataFrom: Number(stat.first) || 0,
+    dataTo: Number(stat.last) || 0,
     sampled,
     words,
     note: sampled ? '已取样前 ' + MAX_TEXTS + ' 条正文' : '基于已留存正文'
@@ -258,16 +260,20 @@ export async function buildWordUsage(store, gid, {
   const numericGid = Number(gid);
   const keyword = String(word ?? '').trim();
   if (!canWordCloud(config, numericGid)) {
-    return { enabled: false, word: keyword, users: [], userCount: 0, totalCount: 0, totalMessages: 0, source: 'off', note: '正文留存未开启' };
+    return { enabled: false, word: keyword, users: [], userCount: 0, totalCount: 0, totalMessages: 0, dataFrom: 0, dataTo: 0, source: 'off', note: '正文留存未开启' };
   }
   if (!keyword) {
-    return { enabled: true, word: '', users: [], userCount: 0, totalCount: 0, totalMessages: 0, note: '关键词为空' };
+    return { enabled: true, word: '', users: [], userCount: 0, totalCount: 0, totalMessages: 0, dataFrom: 0, dataTo: 0, note: '关键词为空' };
   }
   const rows = store.read(
     'SELECT user_id, text FROM message_texts WHERE group_id=? AND occurred_at>=? AND occurred_at<? AND ' + notBotSql('user_id') +
     ' ORDER BY occurred_at DESC LIMIT ' + (MAX_TEXTS + 1),
     [numericGid, start, end]
   );
+  const stat = store.read(
+    'SELECT MIN(occurred_at) AS first, MAX(occurred_at) AS last FROM message_texts WHERE group_id=? AND occurred_at>=? AND occurred_at<? AND ' + notBotSql('user_id'),
+    [numericGid, start, end]
+  )[0] || {};
   const sampled = rows.length > MAX_TEXTS;
   const texts = sampled ? rows.slice(0, MAX_TEXTS) : rows;
   const needle = keyword.toLowerCase();
@@ -301,6 +307,8 @@ export async function buildWordUsage(store, gid, {
     userCount: sorted.length,
     totalCount,
     totalMessages,
+    dataFrom: Number(stat.first) || 0,
+    dataTo: Number(stat.last) || 0,
     sampled,
     note: sampled ? '已取样最近 ' + MAX_TEXTS + ' 条正文' : '基于已留存正文'
   };

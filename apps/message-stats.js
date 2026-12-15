@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-11-30 20:13:11
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-15 16:42:32
+ * @LastEditTime: 2026-12-15 16:16:38
  * @FilePath: /kh-plugin/apps/message-stats.js
  * @Description: 
  * 
@@ -588,7 +588,7 @@ export class MessageStats extends plugin {
       await e.reply('词云功能未开启：请先在配置中开启「保存消息正文」并确认授权文件');
       return true;
     }
-    let rankLimit = Math.min(50, Math.max(1, Number(config.wordcloudRankLimit) || 20));
+    let rankLimit = Math.min(100, Math.max(1, Number(config.wordcloudRankLimit) || 20));
     const raw = String(e.msg ?? '').trim().replace(/^#/, '');
     const groupMode = /^(?:群词云|词云群)/.test(raw);
     let text = groupMode ? raw.replace(/^(?:群词云|词云群)/, '') : raw.replace(/^词云/, '');
@@ -613,14 +613,13 @@ export class MessageStats extends plugin {
     }
     if (args.length && /^\d+$/.test(args[0])) {
       const override = Number(args[0]);
-      if (override < 1 || override > 50) { await e.reply('排行人数须在 1 到 50 之间'); return true; }
+      if (override < 1 || override > 100) { await e.reply('排行人数须在 1 到 100 之间'); return true; }
       rankLimit = override;
       args.shift();
     }
     const keyword = args.join(' ').trim();
     const end = Math.floor(Date.now() / 1000) + 1;
     const start = days ? end - days * 86400 : 0;
-    const periodText = days ? '最近 ' + days + ' 天' : '全部数据';
     const targets = relationTargetIds(e);
 
     if (keyword) {
@@ -642,7 +641,7 @@ export class MessageStats extends plugin {
         await this.sendWordCloudCard(e, {
           mode: 'keyword',
           title: '关键词使用排行',
-          subtitle: getGroupName(gid) + ' · ' + periodText,
+          subtitle: getGroupName(gid) + ' · ' + relationRangeText({ dataFrom: usage.dataFrom, dataTo: usage.dataTo }),
           keyword,
           totalCount: usage.totalCount,
           totalMessages: usage.totalMessages,
@@ -693,7 +692,7 @@ export class MessageStats extends plugin {
       await this.sendWordCloudCard(e, {
         mode: 'wordcloud',
         title,
-        subtitle: getGroupName(gid) + ' · ' + periodText,
+        subtitle: getGroupName(gid) + ' · ' + relationRangeText({ dataFrom: cloud.dataFrom, dataTo: cloud.dataTo }),
         wordRank,
         cloudJson: JSON.stringify(cloud.words.slice(0, 200).map(word => ({ word: word.text, weight: word.count }))),
         rankLimit,
