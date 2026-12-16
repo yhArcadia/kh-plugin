@@ -135,7 +135,7 @@ async function sendForwardMessage(e, nodes) {
     else if (e.friend?.makeForwardMsg) forward = await e.friend.makeForwardMsg(msgs);
     else if (globalThis.Bot?.makeForwardMsg) forward = globalThis.Bot.makeForwardMsg(msgs);
     if (forward) { await e.reply(forward); return; }
-  } catch (err) { log.w('词云配置合并转发失败', err); }
+  } catch (err) { log.w('词云词表合并转发失败', err); }
   await e.reply(msgs.map(item => item.message).join('\n\n'));
 }
 
@@ -155,7 +155,6 @@ export class MessageStats extends plugin {
         { reg: '^#?(?:kh)?空洞(?:\\s|$)', fnc: 'gapView' },
         { reg: '^#?(?:kh)?词云排除词', fnc: 'wordStop' },
         { reg: '^#?(?:kh)?词云专有词', fnc: 'wordCustom' },
-        { reg: '^#?(?:kh)?词云配置$', fnc: 'wordConfig' },
         { reg: '^#?(?:群词云|词云群|词云)', fnc: 'wordCloudCommand' },
         { reg: '^#kh补录(?:\\s*\\d+天)?$', fnc: 'backfill' },
         { reg: '^#kh强制补录(?:\\s*\\d+天)?$', fnc: 'forceBackfill' },
@@ -784,6 +783,15 @@ export class MessageStats extends plugin {
         await e.reply(head + '\n还没有自定义的' + label + '，用「#词云' + label + ' 添加 词」来添加');
         return true;
       }
+      if (list.length > 40) {
+        const nickname = 'kh-plugin', uin = String(e.self_id || 80000000);
+        const nodes = [
+          { nickname, user_id: uin, message: head + '\n内置词表另计，不在此列表' },
+          ...chunkWords(list).map(chunk => ({ nickname, user_id: uin, message: chunk.join('、') }))
+        ];
+        await sendForwardMessage(e, nodes);
+        return true;
+      }
       await e.reply(head + '\n' + list.join('、'));
       return true;
     }
@@ -809,24 +817,6 @@ export class MessageStats extends plugin {
     if (!lines.length) lines.push('没有需要移除的词');
     lines.push('当前共 ' + dictWords(kind).length + ' 个');
     await e.reply(lines.join('\n'));
-    return true;
-  }
-
-  async wordConfig(e) {
-    const stop = dictWords('stop');
-    const custom = dictWords('custom');
-    const nickname = 'kh-plugin', uin = String(e.self_id || 80000000);
-    const nodes = [{
-      nickname, user_id: uin,
-      message: '【词云配置】\n用户排除词 ' + stop.length + ' 个 · 用户专有词 ' + custom.length + ' 个\n内置词表另计，不在此列表'
-    }];
-    const push = (title, list) => {
-      if (!list.length) { nodes.push({ nickname, user_id: uin, message: title + '：（空）' }); return; }
-      for (const chunk of chunkWords(list)) nodes.push({ nickname, user_id: uin, message: title + '：\n' + chunk.join('、') });
-    };
-    push('排除词', stop);
-    push('专有词', custom);
-    await sendForwardMessage(e, nodes);
     return true;
   }
 
