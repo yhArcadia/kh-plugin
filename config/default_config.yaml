@@ -179,4 +179,4 @@ messageStatsHourlyDays: 180
 messageStatsBackfillDays: 0  # 0 表示补到指标保留期下界
 messageStatsAutoBackfillDays: 30  # 自动补录回溯天数；初始默认 30 天，0 表示沿用上面的默认回溯天数
 messageStatsBackfill: 'manual'  # manual 仅手动（默认），recent 自动补近期空洞（最近3天），on 自动补全部，off 禁用
-messageStatsRelationMembers: 15  # 关系网默认展示人数（3-60），可在 #kh关系图 后加数字临时指定
+messageStatsRelationMembers: 15  # 关系网默认展示人数（3-50），可在 #群关系图 / #关系图 后加数字临时指定

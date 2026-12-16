@@ -2,12 +2,13 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-09-01 19:25:44
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-02 22:44:16
+ * @LastEditTime: 2026-12-16 20:56:45
  * @FilePath: /kh-plugin/guoba/schemas/tab-advanced.js
  * @Description: 进阶配置页面
  * 
  * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
  */
+
 import labels from './labels.js';
 
 export default [
@@ -42,7 +43,7 @@ export default [
     componentProps: { options: [{ label: '仅手动', value: 'manual' }, { label: '自动补近期小空洞', value: 'recent' }, { label: '自动补全部', value: 'on' }, { label: '关闭', value: 'off' }] }
   }, {
     field: 'messageStatsRelationMembers', label: '关系网默认人数', component: 'InputNumber',
-    componentProps: { min: 3, max: 60, precision: 0 }, bottomHelpMessage: '默认 15；群内发送 #kh关系图 时可在指令后加数字临时指定。'
+    componentProps: { min: 3, max: 50, precision: 0 }, bottomHelpMessage: '默认 15（3–50）；群内发送 #群关系图 / #关系图 时可在指令后加数字临时指定。'
   }, {
     field: 'messageStatsOthersDetail', label: '查看他人发言统计', component: 'Select',
     componentProps: { options: [{ label: '禁止', value: 'off' }, { label: '群管理和 Bot 主人', value: 'admin' }, { label: '仅 Bot 主人', value: 'master' }, { label: '所有人', value: 'all' }] }
