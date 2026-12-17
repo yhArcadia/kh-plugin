@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-09-03 22:39:10
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-10-11 11:57:54
+ * @LastEditTime: 2026-12-18 00:32:28
  * @FilePath: /kh-plugin/apps/ranking.js
  * @Description: 群员排行
  * 
@@ -89,7 +89,7 @@ function buildDisplayRankList(rankList, promotedUids, limit) {
         const item = byUid.get(Number(uid));
         if (!item || promotedSet.has(item.uid)) continue;
         promotedSet.add(item.uid);
-        promoted.push(item);
+        promoted.push({ ...item, promoted: true });
     }
     const ordinary = rankedList
         .slice(0, limit)

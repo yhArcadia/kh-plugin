@@ -2,12 +2,13 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-08-12 18:18:58
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-09-17 00:22:11
+ * @LastEditTime: 2026-12-18 00:32:55
  * @FilePath: /kh-plugin/resources/template/rank.html
- * @Description: 
+ * @Description: 群排行榜模板
  * 
  * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
 -->
+ 
 <!doctype html>
 <html lang="zh-CN">
   <head>
@@ -16,76 +17,120 @@
     <style>
       *, *::before, *::after { box-sizing: border-box; }
       body {
-          font-family: "Helvetica Neue", Helvetica, "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
-          background-color: #e2e8f0;
           margin: 0;
-          padding: 15px;
-          display: flex;
-          justify-content: center;
+          background: #eef3f8;
+          color: #263548;
+          font-family: "Helvetica Neue", Helvetica, "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+          -webkit-font-smoothing: antialiased;
           transform-origin: 0 0;
       }
       .container {
           width: 800px;
-          background-color: #fff;
-          border-radius: 8px;
-          padding: 25px 30px;
-          box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+          margin: 0 auto;
+          padding: 22px 24px 24px;
+          background: #eef3f8;
       }
       .header {
-          text-align: center;
-          font-size: 26px;
-          font-weight: bold;
-          color: #1e293b;
-          margin-bottom: 25px;
-          padding-bottom: 15px;
-          border-bottom: 1px solid #f1f5f9;
+          padding: 22px 26px 20px;
+          border: 1px solid #dce6f0;
+          border-radius: 16px 16px 0 0;
+          background: #fff;
+          box-shadow: 0 8px 24px rgba(48, 72, 96, .08);
+      }
+      .eyebrow {
+          margin: 0 0 6px;
+          color: #7192b3;
+          font-size: 13px;
+          font-weight: 700;
+          letter-spacing: 1.4px;
+          text-transform: uppercase;
+      }
+      .title {
+          margin: 0;
+          font-size: 28px;
+          line-height: 1.25;
+          font-weight: 750;
+          color: #1e2d3d;
+      }
+      .subtitle {
+          margin: 7px 0 0;
+          color: #7d8da1;
+          font-size: 14px;
+          line-height: 1.5;
+      }
+      .content {
+          padding: 12px 0 0;
+          border: 1px solid #dce6f0;
+          border-top: 0;
+          border-radius: 0 0 16px 16px;
+          background: rgba(255, 255, 255, .86);
+          box-shadow: 0 8px 24px rgba(48, 72, 96, .08);
+          overflow: hidden;
+      }
+      .list {
+          display: flex;
+          flex-direction: column;
       }
       .row {
           display: flex;
           align-items: center;
-          margin-bottom: 20px;
-          height: 80px;
+          gap: 12px;
+          padding: 6px 22px;
+      }
+      .has-marker .row {
+          padding: 12px 22px 6px;
+      }
+      .row.promoted {
+          background: repeating-linear-gradient(
+              -45deg,
+              rgba(220, 232, 245, 0.34),
+              rgba(220, 232, 245, 0.34) 7px,
+              rgba(248, 251, 255, 0.08) 7px,
+              rgba(248, 251, 255, 0.08) 14px
+          );
       }
       .rank-num {
-          width: 30px;
-          font-size: 22px;
-          font-weight: bold;
-          color: #94a3b8;
-          text-align: left;
+          width: 44px;
+          flex: 0 0 44px;
+          color: #7f93a8;
+          font-size: 17px;
+          font-weight: 700;
           font-style: italic;
-          flex-shrink: 0;
-          margin-right: 10px;
+          text-align: right;
+          font-variant-numeric: tabular-nums;
+          letter-spacing: -0.3px;
       }
       /* 序号达到三位数后缩小字体 */
       .rank-num.small {
-          font-size: 18px;
-          letter-spacing: -0.5px; /* 缩小字间距 */
+          font-size: 15px;
       }
       .rank-num.mini {
-          font-size: 15px;
-          letter-spacing: -0.5px;
+          font-size: 13px;
       }
       .avatar {
-          width: 80px;
-          height: 80px;
+          width: 56px;
+          height: 56px;
+          flex: 0 0 56px;
           border-radius: 50%;
-          margin-right: 17px;
-          margin-left: 5px;
-          flex-shrink: 0;
-          background-color: #f8fafc;
+          object-fit: cover;
+          background: #f4f7fb;
+          border: 2px solid #fff;
+          box-shadow: 0 0 0 1px #d7e2ee, 0 2px 6px rgba(48, 72, 96, .08);
       }
       .bar-container {
-          flex-grow: 1;
+          flex: 1;
+          min-width: 0;
           height: 40px;
-          /* background-color: #f1f5f9; /* 柱状图灰色背景 */*/
-          border-radius: 6px;
+          border-radius: 10px;
+          background: #f2f6fa;
           position: relative;
           overflow: visible; /* 允许顶部的静默气泡显示 */
           display: flex;
           justify-content: space-between; /* 名字和分数分别靠左和靠右 */
           align-items: center;
-          padding: 0 15px; /* 文字距离左右两边的间距 */
-          margin-left: 1px; /* 和头像的间距 */
+          gap: 12px;
+          padding: 0 14px;
+          box-shadow: inset 0 0 0 1px rgba(210, 223, 236, .65);
       }
       .bar {
           position: absolute;
@@ -93,48 +138,44 @@
           top: 0;
           height: 100%;
           z-index: 1; /* 层级1，沉在最下 */
-          border-radius: 8px;
+          border-radius: 10px;
           transition: width 0.3s ease;
       }
       /* 换头大王 */
-      .bar.avatar {
-          background-color: #d3f8e1;
-      }
+      .bar.avatar { background: linear-gradient(90deg, #daf7e6, #c2f0d5); }
       /* 马甲大王 */
-      .bar.vest {
-          background-color: #d5e2ff;
-      }
+      .bar.vest { background: linear-gradient(90deg, #dfe9ff, #c9daff); }
       /* 加群大王 */
-      .bar.join {
-          background-color: #d5e2ff;
-      }
+      .bar.join { background: linear-gradient(90deg, #dfe9ff, #c9daff); }
       /* 专一大王 */
-      .bar.loyal { background-color: #ffead4; }
+      .bar.loyal { background: linear-gradient(90deg, #ffefe0, #ffe0c2); }
       /* 潜水大王 */
-      .bar.diver { background-color: #cbf0ff; }
+      .bar.diver { background: linear-gradient(90deg, #d6f3ff, #bce8ff); }
       /* 冒泡大王 */
-      .bar.active { background-color: #ffd6e7; }
+      .bar.active { background: linear-gradient(90deg, #ffe0ec, #ffc9df); }
       /* 老资历 */
-      .bar.veteran { background-color: #ffd4d4; }
+      .bar.veteran { background: linear-gradient(90deg, #ffe0e0, #ffcbcb); }
       /* 小资历 */
-      .bar.newbie { background-color: #efffd0; }
+      .bar.newbie { background: linear-gradient(90deg, #effdd4, #dff7b4); }
       /* 最亲群友 */
-      .bar.intimate { background-color: #ffb7c5; }
+      .bar.intimate { background: linear-gradient(90deg, #ffd1db, #ffb7c7); }
+
       .silence-marker {
           position: absolute;
           top: -18px;
-          width: 22px;
-          height: 14px;
+          width: 24px;
+          height: 15px;
           transform: translateX(-50%);
-          border: 1px solid #aeb8c4;
-          border-radius: 5px;
-          background: #f8fafc;
-          color: #8d99a6;
+          border: 1px solid #a8b7c7;
+          border-radius: 6px;
+          background: #ffffff;
+          color: #7c8ea3;
           font-size: 10px;
-          line-height: 12px;
+          line-height: 13px;
           text-align: center;
           z-index: 3;
           pointer-events: none;
+          box-shadow: 0 1px 3px rgba(48, 72, 96, .08);
       }
       .silence-marker::after {
           content: "";
@@ -143,42 +184,50 @@
           bottom: -4px;
           width: 6px;
           height: 6px;
-          border-right: 1px solid #aeb8c4;
-          border-bottom: 1px solid #aeb8c4;
-          background: #f8fafc;
+          border-right: 1px solid #a8b7c7;
+          border-bottom: 1px solid #a8b7c7;
+          background: #ffffff;
           transform: translateX(-50%) rotate(45deg);
       }
 
       /* 名字悬浮在第二层 */
       .name {
           position: relative;
-          z-index: 2; /* 层级2，浮在上面 */
-          font-size: 18px;
-          color: #334155;
-          font-weight: bold;
+          z-index: 2;
+          flex: 1;
+          min-width: 0;
+          font-size: 15.5px;
+          color: #243447;
+          font-weight: 700;
           white-space: nowrap;
           overflow: hidden;
           text-overflow: ellipsis;
-          max-width: 80%; /* 防止名字太长盖住分数 */
-          /* text-shadow: 1px 1px 2px rgba(255, 255, 255, 0.8), -1px -1px 2px rgba(255, 255, 255, 0.8); */
       }
 
       /* 分数悬浮在第二层 */
       .score {
           position: relative;
-          z-index: 2; /* 浮在柱子上 */
-          font-size: 16px;
-          /* font-weight: bold;*/
-          color: #3341556a;
+          z-index: 2;
+          flex: 0 0 auto;
+          font-size: 14px;
+          font-weight: 650;
+          color: #465a70;
           white-space: nowrap;
-          /* text-shadow: 1px 1px 2px rgba(255, 255, 255, 0.8), -1px -1px 2px rgba(255, 255, 255, 0.8); */
+          font-variant-numeric: tabular-nums;
+      }
+      .note {
+          margin: 10px 22px 2px;
+          color: #8798ab;
+          font-size: 12.5px;
+          line-height: 1.5;
+          text-align: center;
       }
       .footer {
-          margin: 5px -30px -30px;
+          margin-top: 12px;
           padding: 12px 20px 13px;
           border-top: 1px solid #dbe4ee;
           color: #7b8ba0;
-          font-size: 14px;
+          font-size: 13.5px;
           line-height: 1.35;
           text-align: center;
       }
@@ -186,25 +235,33 @@
   </head>
   <body style="{{bodyScale}}">
     <div class="container">
-      <div class="header">{{groupName}} {{title}}</div>
-      {{each list item i}}
-      <div class="row">
-        <div class="rank-num {{if item.originalRank >= 1000}}mini{{else if item.originalRank >= 100}}small{{/if}}">#{{item.originalRank}}</div>
-        <img class="avatar" src="{{item.avatar}}" />
-
-        <div class="bar-container">
-          <div class="bar {{rankType}}" style="width: {{item.barWidth}}%;"></div>
-          {{if item.showSilenceMarker}}
-          <div class="silence-marker" style="left: {{item.silenceMarkerLeft}}%;">···</div>
-          {{/if}}
-
-          <div class="name">{{item.displayName}}</div>
-
-          <div class="score">{{item.displayScore}}</div>
+      <header class="header">
+        <p class="eyebrow">kh-plugin · 群排行榜</p>
+        <h1 class="title">{{title}}</h1>
+        <p class="subtitle">{{groupName}}{{if subtitleExtra}} · {{subtitleExtra}}{{/if}}</p>
+      </header>
+      <main class="content {{if hasSilenceMarker}}has-marker{{/if}}">
+        <div class="list">
+          {{each list item i}}
+          <div class="row {{if item.promoted}}promoted{{/if}}">
+            <div class="rank-num {{if item.originalRank >= 1000}}mini{{else if item.originalRank >= 100}}small{{/if}}">#{{item.originalRank}}</div>
+            <img class="avatar" src="{{item.avatar}}" alt="" />
+            <div class="bar-container">
+              <div class="bar {{rankType}}" style="width: {{item.barWidth}}%;"></div>
+              {{if item.showSilenceMarker}}
+              <div class="silence-marker" style="left: {{item.silenceMarkerLeft}}%;">···</div>
+              {{/if}}
+              <div class="name">{{item.displayName}}</div>
+              <div class="score">{{item.displayScore}}</div>
+            </div>
+          </div>
+          {{/each}}
         </div>
-      </div>
-      {{/each}}
-      <div class="footer">{{footer}}</div>
+        {{if hasSilenceMarker}}
+        <div class="note">气泡表示最近发言时间位置：越靠左表示越近期活跃，越靠右表示潜水越久。</div>
+        {{/if}}
+        <div class="footer">{{footer}}</div>
+      </main>
     </div>
   </body>
 </html>
