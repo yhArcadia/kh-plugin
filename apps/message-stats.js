@@ -756,6 +756,7 @@ export class MessageStats extends plugin {
   }
 
   async viewBots(e) {
+    if (isDivingGroup(e, config) || config.userBlacklist.includes(Number(e.user_id))) return false;
     const list = manualBots();
     const gid = Number(e.group_id) || 0;
     const names = botDisplayNames(gid, list.map(bot => bot.id));
@@ -836,6 +837,7 @@ export class MessageStats extends plugin {
   }
 
   async gapView(e) {
+    if (isDivingGroup(e, config) || config.userBlacklist.includes(Number(e.user_id))) return false;
     const recorder = currentRecorder();
     if (!recorder || recorder.phase !== '就绪' || !recorder.store) {
       await e.reply('发言统计库未就绪，请稍后再试');
