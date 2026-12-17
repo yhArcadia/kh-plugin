@@ -28,7 +28,7 @@ import { isFulltextEnabled } from '../services/message-stats/fulltext.js';
 import { currentRecorder, readStats } from '../services/message-stats/listener.js';
 import { pluginFooter } from '../utils/footer.js';
 import { canQueryMember } from '../utils/permission-policy.js';
-import { addBotAccounts, removeBotAccounts, manualBots } from '../services/message-stats/bots.js';
+import { addBotAccounts, removeBotAccounts, manualBots, buildBotViewRows } from '../services/message-stats/bots.js';
 import { buildGapReport } from '../services/message-stats/gap-report.js';
 import { dictWords, addDictWords, removeDictWords, parseWordCommand } from '../services/message-stats/wordcloud-dict.js';
 import { buildRhythmBoard, resolveRhythmPeriod, RHYTHM_MIN_MESSAGES, RHYTHM_MIN_ACTIVE_DAYS } from '../services/message-stats/rhythm.js';
@@ -99,6 +99,23 @@ function parseBotTargets(e) {
 function formatBotDay(ts) {
   if (!ts) return '';
   return new Date(ts).toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai' });
+}
+
+async function fetchGroupMemberIds(e, gid) {
+  if (!gid) return null;
+  try {
+    const group = e?.group || e?.bot?.pickGroup?.(gid);
+    const memberMap = group?.getMemberMap ? await group.getMemberMap() : null;
+    if (memberMap instanceof Map) {
+      return new Set([...memberMap.keys()].map(Number).filter(id => Number.isSafeInteger(id) && id > 0));
+    }
+    if (memberMap && typeof memberMap === 'object') {
+      return new Set(Object.keys(memberMap).map(Number).filter(id => Number.isSafeInteger(id) && id > 0));
+    }
+  } catch (err) {
+    log.w('人机名单获取群成员列表失败', err);
+  }
+  return null;
 }
 
 // 昵称优先取本群名片，其次 users 表最近昵称
@@ -742,14 +759,8 @@ export class MessageStats extends plugin {
     const list = manualBots();
     const gid = Number(e.group_id) || 0;
     const names = botDisplayNames(gid, list.map(bot => bot.id));
-    const rows = list.map((bot, index) => {
-      const name = names.get(bot.id) || bot.name || '未知昵称';
-      return {
-        index: index + 1, id: bot.id, name,
-        initial: name.slice(0, 1) || '?',
-        added: formatBotDay(bot.addedAt)
-      };
-    });
+    const groupMemberIds = await fetchGroupMemberIds(e, gid);
+    const rows = buildBotViewRows(list, { gid, names, groupMemberIds, formatDay: formatBotDay });
     let avatars = new Map();
     if (rows.length) {
       try {
@@ -757,11 +768,15 @@ export class MessageStats extends plugin {
         avatars = new Map(nodes.map(node => [Number(node.id), node.avatar || '']));
       } catch (err) { log.w('人机名单头像加载失败', err); }
     }
-    for (const row of rows) row.avatar = avatars.get(row.id) || '';
+    const templateBots = rows.map(({ id, ...rest }) => ({
+      ...rest,
+      avatar: avatars.get(id) || ''
+    }));
+    const hasMasked = templateBots.some(bot => bot.masked);
     let image = null;
     try {
       image = await screenshot('bots', randomUUID(), {
-        bots: rows, total: rows.length, groupName: gid ? getGroupName(gid) : '',
+        bots: templateBots, total: templateBots.length, hasMasked, groupName: gid ? getGroupName(gid) : '',
         footer: pluginFooter(), bodyScale: bodyScale(config.renderScale), imgType: 'png'
       });
     } catch (err) { log.w('人机名单渲染失败', err); }

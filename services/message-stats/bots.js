@@ -20,6 +20,7 @@
  * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
  */
 
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -136,4 +137,53 @@ export function notBotSql(column, includeIds = []) {
 export function exclusionSignature() {
   const ids = manualBotIds().sort((a, b) => a - b);
   return OFFICIAL_BOT_RANGES.map(range => range.join('-')).join('|') + '#' + ids.join(',');
+}
+
+const MOSAIC_CELL = 4;
+const MOSAIC_ROWS = 3;
+const MOSAIC_ROW_PALETTES = [
+  ['#cdd8e4', '#dbe4ee', '#e6edf5', '#eef3f8', '#f4f7fb', '#c3d0de'],
+  ['#b8c6d6', '#c8d4e1', '#d6e0eb', '#e3eaf2', '#edf2f8', '#c0cedc'],
+  ['#c7d3e0', '#d6e0eb', '#e2e9f2', '#ecf1f7', '#f4f7fb', '#bdcbd9']
+];
+
+// 基于 QQ 号的不可逆哈希生成专属像素马赛克块，宽度随位数自适应
+export function buildQqMosaic(id) {
+  const digits = String(id ?? '').replace(/\D/g, '');
+  const len = Math.max(5, Math.min(12, digits.length || 10));
+  const cols = Math.max(9, Math.min(22, Math.round(len * 1.8)));
+  const cells = [];
+  for (let row = 0; row < MOSAIC_ROWS; row++) {
+    const digest = crypto.createHash('sha256').update('kh-qq-mosaic:v1:' + digits + ':' + row).digest();
+    const palette = MOSAIC_ROW_PALETTES[row];
+    let prev = -1;
+    for (let col = 0; col < cols; col++) {
+      let pick = digest[col] % palette.length;
+      if (pick === prev) pick = (pick + 1 + (digest[(col + 13) % digest.length] % (palette.length - 1))) % palette.length;
+      prev = pick;
+      cells.push({ x: col * MOSAIC_CELL, y: row * MOSAIC_CELL, fill: palette[pick] });
+    }
+  }
+  return { width: cols * MOSAIC_CELL, height: MOSAIC_ROWS * MOSAIC_CELL, cells };
+}
+
+// 构造人机名单展示行；群聊中不在当前群（或无法确认群成员）的账号隐藏 QQ 号用于打码展示
+export function buildBotViewRows(list, { gid = 0, names = new Map(), groupMemberIds = null, formatDay = () => '' } = {}) {
+  const hasGroup = Number.isSafeInteger(Number(gid)) && Number(gid) > 0;
+  const memberSet = groupMemberIds instanceof Set ? groupMemberIds : null;
+  return (Array.isArray(list) ? list : []).map((bot, index) => {
+    const id = Number(bot.id);
+    const name = names.get(id) || bot.name || '未知昵称';
+    const masked = hasGroup && !(memberSet && memberSet.has(id));
+    return {
+      index: index + 1,
+      id,
+      displayId: masked ? '' : String(id),
+      mosaic: masked ? buildQqMosaic(id) : null,
+      name,
+      initial: name.slice(0, 1) || '?',
+      added: formatDay(bot.addedAt),
+      masked
+    };
+  });
 }
