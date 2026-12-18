@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-12-18 20:51:17
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-18 23:20:42
+ * @LastEditTime: 2026-12-18 23:35:57
  * @FilePath: /kh-plugin/services/guess-member-pool.js
  * @Description: 
  * 
@@ -14,6 +14,11 @@ import { notBotSql } from './message-stats/bots.js'
 export const DEFAULT_AVATAR_HEADTIME = 631152000000
 export const STATS_WINDOW_DAYS = 30
 export const MIN_ACTIVE_DAYS = 3
+export const MIN_ACTIVE_DAY_RATIO = 0.5
+export const MIN_MSG_SHARE = 0.03
+export const RELAXED_ACTIVE_DAY_RATIO = 0.3
+export const RELAXED_MSG_SHARE = 0.01
+export const RELAXED_TOP_LIMIT = 15
 export const MIN_DB_CANDIDATES = 5
 export const RECENT_AVOID_MAX = 5
 export const NEW_AVATAR_DAYS = 3
@@ -23,12 +28,16 @@ const DAY_SEC = 86400
 
 /**
  * 从发言统计库筛选近期活跃群友作为猜群友候选池
+ * 规则：活跃天数 >= 窗口有效记录天数的 50% 或 发言条数 >= 本群总发言的 3%，不足 5 人时阶梯放宽
  */
 export function selectDbCandidates(store, groupId, {
   selfId = '',
   memberSet = null,
   windowDays = STATS_WINDOW_DAYS,
-  minActiveDays = MIN_ACTIVE_DAYS,
+  activeDayRatio = MIN_ACTIVE_DAY_RATIO,
+  msgShare = MIN_MSG_SHARE,
+  minCandidates = MIN_DB_CANDIDATES,
+  strictOnly = false,
   nowSec = Math.floor(Date.now() / 1000)
 } = {}) {
   if (!store || typeof store.read !== 'function') return []
@@ -37,54 +46,131 @@ export function selectDbCandidates(store, groupId, {
 
   const fromAt = nowSec - windowDays * DAY_SEC
   const toAt = nowSec + 1
+  const botSql = notBotSql('user_id')
+
+  const totalRow = store.read(
+    `SELECT COUNT(*) AS total_msgs,
+            COUNT(DISTINCT local_date) AS group_active_days
+     FROM messages
+     WHERE group_id = ? AND occurred_at >= ? AND occurred_at < ? AND ${botSql}`,
+    [gid, fromAt, toAt]
+  )[0]
+  const totalMsgs = Number(totalRow?.total_msgs) || 0
+  const groupActiveDays = Number(totalRow?.group_active_days) || 0
+  if (totalMsgs <= 0 || groupActiveDays <= 0) return []
+
   const rows = store.read(
     `SELECT user_id AS id,
             COUNT(*) AS msg_count,
             COUNT(DISTINCT local_date) AS active_days,
             MAX(occurred_at) AS last_sent_at
      FROM messages
-     WHERE group_id = ? AND occurred_at >= ? AND occurred_at < ? AND ${notBotSql('user_id')}
-     GROUP BY user_id
-     HAVING active_days >= ?`,
-    [gid, fromAt, toAt, minActiveDays]
+     WHERE group_id = ? AND occurred_at >= ? AND occurred_at < ? AND ${botSql}
+     GROUP BY user_id`,
+    [gid, fromAt, toAt]
   )
 
   const names = store.memberNames?.(gid) || new Map()
   const selfStr = String(selfId || '')
-  const candidates = []
+  const all = []
 
   for (const row of rows) {
     const userId = String(row.id)
     if (!userId || userId === selfStr) continue
     if (memberSet && !memberSet.has(userId)) continue
     const numId = Number(row.id)
+    const msgCount = Number(row.msg_count) || 0
+    const activeDays = Number(row.active_days) || 0
     const nickname = names.get(numId) || names.get(userId) || userId
-    candidates.push({
+    all.push({
       userId,
       nickname: String(nickname || userId),
-      msgCount: Number(row.msg_count) || 0,
-      activeDays: Number(row.active_days) || 0,
+      msgCount,
+      activeDays,
       lastSentAt: Number(row.last_sent_at) || 0,
+      msgShare: msgCount / totalMsgs,
+      activeDayRatio: activeDays / groupActiveDays,
+      groupTotalMsgs: totalMsgs,
+      groupActiveDays,
       source: 'db'
     })
   }
 
-  return candidates
+  all.sort((a, b) =>
+    (b.msgCount - a.msgCount) ||
+    (b.activeDays - a.activeDays) ||
+    (Number(a.userId) - Number(b.userId))
+  )
+  all.forEach((item, index) => {
+    item.rank = index + 1
+  })
+
+  const minDaysStrict = Math.max(1, Math.ceil(groupActiveDays * activeDayRatio))
+  const minMsgsStrict = Math.max(1, Math.ceil(totalMsgs * msgShare))
+  const strict = all.filter(m => m.activeDays >= minDaysStrict || m.msgCount >= minMsgsStrict)
+
+  if (strict.length >= minCandidates || strictOnly || all.length < minCandidates) {
+    return strict
+  }
+
+  const minDaysRelaxed = Math.max(1, Math.ceil(groupActiveDays * RELAXED_ACTIVE_DAY_RATIO))
+  const minMsgsRelaxed = Math.max(1, Math.ceil(totalMsgs * RELAXED_MSG_SHARE))
+  const relaxed = all.filter(m => m.activeDays >= minDaysRelaxed || m.msgCount >= minMsgsRelaxed)
+  if (relaxed.length >= minCandidates) {
+    return relaxed
+  }
+
+  return all.slice(0, RELAXED_TOP_LIMIT)
 }
 
 /**
- * 分析历史头像记录：判断是否默认头像以及当前头像已使用秒数
+ * 分析历史头像与群档案记录：判断是否默认头像、头像年龄、换头次数及群身份字段
  */
 export function analyzeAvatarHistory(history, nowMs = Date.now()) {
   if (!Array.isArray(history) || !history.length) {
-    return { isDefaultAvatar: false, avatarAgeSec: null }
+    return {
+      isDefaultAvatar: false,
+      avatarAgeSec: null,
+      avatarCount: 0,
+      joinTime: null,
+      role: '',
+      title: ''
+    }
   }
+
+  const uniqueHeads = new Set()
+  let joinTime = null
+  let role = ''
+  let title = ''
+
+  for (const record of history) {
+    if (record?.headtime && Number(record.headtime) !== DEFAULT_AVATAR_HEADTIME) {
+      uniqueHeads.add(Number(record.headtime))
+    }
+    if (record?.join_time) {
+      const jt = Number(record.join_time)
+      if (Number.isFinite(jt) && jt > 0) {
+        joinTime = jt > 1e12 ? Math.floor(jt / 1000) : jt
+      }
+    }
+  }
+
+  const latest = history.at(-1) || {}
+  if (typeof latest.role === 'string' && latest.role) role = latest.role
+  if (typeof latest.title === 'string' && latest.title) title = latest.title
 
   for (let i = history.length - 1; i >= 0; i--) {
     const record = history[i]
     if (record?.headtime && Number(record.headtime) !== DEFAULT_AVATAR_HEADTIME) {
       const ageSec = Math.max(0, Math.floor((nowMs - Number(record.headtime)) / 1000))
-      return { isDefaultAvatar: false, avatarAgeSec: ageSec }
+      return {
+        isDefaultAvatar: false,
+        avatarAgeSec: ageSec,
+        avatarCount: uniqueHeads.size,
+        joinTime,
+        role,
+        title
+      }
     }
   }
 
@@ -92,11 +178,14 @@ export function analyzeAvatarHistory(history, nowMs = Date.now()) {
     record => Number(record?.headtime) === DEFAULT_AVATAR_HEADTIME ||
       String(record?.headtimeGMT || '').includes('1990')
   )
-  if (hasDefault) {
-    return { isDefaultAvatar: true, avatarAgeSec: null }
+  return {
+    isDefaultAvatar: hasDefault,
+    avatarAgeSec: null,
+    avatarCount: uniqueHeads.size,
+    joinTime,
+    role,
+    title
   }
-
-  return { isDefaultAvatar: false, avatarAgeSec: null }
 }
 
 /**

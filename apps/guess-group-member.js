@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-08-28 22:07:05
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-18 22:59:17
+ * @LastEditTime: 2026-12-18 23:20:20
  * @FilePath: /kh-plugin/apps/guess-group-member.js
  * @Description: 
  * 
@@ -26,16 +26,22 @@ import {
   isDefaultAvatarLastModified,
   computeCandidateWeight,
   filterRecentAnswers,
-  weightedOrder,
-  buildMemberTextHint
+  weightedOrder
 } from '../services/guess-member-pool.js'
+import { MAX_HINTS, buildHintPlan } from '../services/guess-member-hints.js'
 import { decodeRedisUid } from '../utils/uid-encoder.js'
 import { log } from '../utils/logger.js'
-import { renderCrop, renderReveal, cropBounds, randomCropCenter } from '../render/guess-group-member-renderer.js'
+import {
+  renderCrop,
+  renderCropWithMosaic,
+  renderReveal,
+  describeAvatarColor,
+  cropBounds,
+  randomCropCenter
+} from '../render/guess-group-member-renderer.js'
 
 const CANDIDATE_LIMIT = 30
 const INITIAL_CROP_SIDE = 50
-const HINT_GROWTH = 1.55
 const GAME_TTL_MS = 3 * 60 * 60 * 1000 // 3 小时
 const CORRECT_EMOJI = 144 // 🎉 礼花
 const WRONG_EMOJI = 123 // no
@@ -130,23 +136,25 @@ async function buildCandidatePool(groupId, selfId, memberSet) {
         history = []
       }
     }
-    const { isDefaultAvatar, avatarAgeSec } = analyzeAvatarHistory(history, nowMs)
+    const { isDefaultAvatar, avatarAgeSec, avatarCount, joinTime, role, title } = analyzeAvatarHistory(history, nowMs)
     const latest = history.at(-1)
     const nickname = (member.nickname === member.userId && (latest?.card || latest?.nickname))
       ? (latest.card || latest.nickname)
       : member.nickname
     const { history: _dropHistory, ...rest } = member
-    return { ...rest, nickname, isDefaultAvatar, avatarAgeSec }
+    return { ...rest, nickname, isDefaultAvatar, avatarAgeSec, avatarCount, joinTime, role, title }
   }))
 
   const nonDefault = enriched.filter(member => !member.isDefaultAvatar)
   const effectivePool = nonDefault.length ? nonDefault : enriched
   const deduplicated = filterRecentAnswers(effectivePool, recentAnswers.get(String(groupId || '')))
-  const weighted = deduplicated.map(member => ({
+  const preferredIds = new Set(deduplicated.map(member => member.userId))
+  const fallbackTail = effectivePool.filter(member => !preferredIds.has(member.userId))
+  const orderWithWeight = list => weightedOrder(list.map(member => ({
     ...member,
     weight: computeCandidateWeight(member, { nowSec })
-  }))
-  return weightedOrder(weighted)
+  })))
+  return [...orderWithWeight(deduplicated), ...orderWithWeight(fallbackTail)]
 }
 
 async function createGame(groupId, selfId, memberSet) {
@@ -168,7 +176,18 @@ async function createGame(groupId, selfId, memberSet) {
       if (!imageWidth || !imageHeight) throw new Error('头像尺寸无效')
       const cropSide = Math.min(INITIAL_CROP_SIDE, imageWidth, imageHeight)
       const { centerX, centerY } = randomCropCenter(imageWidth, imageHeight, cropSide)
-      const game = { member, avatar, imageWidth, imageHeight, centerX, centerY, cropSide, hints: 0 }
+      const game = {
+        member,
+        avatar,
+        imageWidth,
+        imageHeight,
+        centerX,
+        centerY,
+        cropSide,
+        initialCropSide: cropSide,
+        hints: 0,
+        hintPlan: null
+      }
       game.shownBounds = [cropBounds(game)]
       rememberAnswer(groupId, member.userId)
       return game
@@ -178,11 +197,19 @@ async function createGame(groupId, selfId, memberSet) {
 }
 
 function growCrop(game) {
-  game.cropSide = Math.min(Math.max(game.imageWidth, game.imageHeight), game.cropSide * HINT_GROWTH)
-  // 每次提示均使用新的随机点位，尺寸仍按既定倍率增长。
+  const fullSide = Math.max(game.imageWidth, game.imageHeight)
+  const initialSide = game.initialCropSide || Math.min(INITIAL_CROP_SIDE, game.imageWidth, game.imageHeight)
+  const nextStep = game.hints + 1
+  if (nextStep >= MAX_HINTS || initialSide >= fullSide) {
+    game.cropSide = fullSide
+  } else {
+    const ratio = Math.pow(fullSide / initialSide, nextStep / MAX_HINTS)
+    game.cropSide = Math.min(fullSide, Math.round(initialSide * ratio))
+  }
+  // 每次提示均使用新的随机点位，尺寸按 5 轮进度增长至完整头像。
   Object.assign(game, randomCropCenter(game.imageWidth, game.imageHeight, game.cropSide))
-  game.hints += 1
-  return game.cropSide >= Math.max(game.imageWidth, game.imageHeight)
+  game.hints = nextStep
+  return game.cropSide >= fullSide
 }
 
 function prune() {
@@ -405,14 +432,29 @@ export class GuessGroupMember extends plugin {
 
     const text = normalizeReferencedMsg(e)
     let action = null
-    if (/^#?\s*提示$/.test(text)) action = 'hint'
+    if (/^#?\s*(?:揭晓|答案|放弃)$/.test(text)) action = 'reveal'
+    else if (/^#?\s*提示$/.test(text)) action = 'hint'
     // 避免拦截引用题图时附带的其他 # 指令（仅空白或单个 # 允许走猜人）
     else if ((!text.startsWith('#') || text === '#') && mentionedUserId(e)) action = 'answer'
     if (!action) return false
 
     const game = await findReferencedGame(e)
     if (!game) return false
+    if (action === 'reveal') return this.revealGame(e, game)
     return action === 'hint' ? this.hintGame(e, game) : this.answerGame(e, game)
+  }
+
+  async revealGame(e, existingGame = null) {
+    const game = existingGame || await findReferencedGame(e)
+    if (!game) return false
+    if (isDivingGroup(e)) return false
+    const oldMessageId = latestMessageForGame(game)
+    await e.reply(['答案是 ', segment.at(game.member.userId), ` ${game.member.nickname}`, segment.image(await renderReveal(game))])
+    clearGame(game)
+    if (oldMessageId) {
+      await recallMessage(e, oldMessageId)
+    }
+    return true
   }
 
   async hintGame(e, existingGame = null) {
@@ -425,26 +467,44 @@ export class GuessGroupMember extends plugin {
     const isAlreadyFull = game.cropSide >= Math.max(game.imageWidth, game.imageHeight)
     // 完整头像再次被引用提示时，直接揭晓并结束，避免无意义重复发图。
     if (isAlreadyFull) {
-      await e.reply(['答案是 ', segment.at(game.member.userId), ` ${game.member.nickname}`])
-      clearGame(game)
-      return true
+      return this.revealGame(e, game)
     }
+
+    if (!game.hintPlan) {
+      try {
+        const avatarColor = await describeAvatarColor(game.avatar)
+        game.hintPlan = await buildHintPlan({
+          store: getStatsStore(e.group_id),
+          groupId: e.group_id,
+          member: game.member,
+          avatarColor,
+          config,
+          selfId: e.self_id
+        })
+      } catch (err) {
+        log.w(`[猜群友] 生成渐进提示失败：${err?.message || err}`)
+        game.hintPlan = []
+      }
+    }
+
     const oldMessageId = latestMessageForGame(game)
     const isNowFull = growCrop(game)
     game.shownBounds = [...game.shownBounds, cropBounds(game)]
-    const cropBuf = await renderCrop(game)
-    let textHint = ''
-    if (isNowFull) {
-      try {
-        const store = getStatsStore(e.group_id)
-        if (store) textHint = buildMemberTextHint(store, e.group_id, game.member.userId)
-      } catch (err) {
-        log.w(`[猜群友] 生成发言线索失败：${err?.message || err}`)
-      }
-    }
-    const replyContent = textHint
-      ? [segment.image(cropBuf), `\n💡 提示线索：${textHint}`]
-      : segment.image(cropBuf)
+    const stepIndex = isNowFull ? MAX_HINTS - 1 : Math.min(game.hints - 1, MAX_HINTS - 1)
+    const step = game.hintPlan[stepIndex] || { text: '', withMosaic: false }
+    const useMosaic = Boolean(step.withMosaic && !isNowFull)
+    const imgBuf = useMosaic ? await renderCropWithMosaic(game) : await renderCrop(game)
+
+    const parts = []
+    if (useMosaic) parts.push('附赠高度打码全图')
+    if (step.text) parts.push(step.text)
+    const hintIndex = Math.min(game.hints, MAX_HINTS)
+    const suffix = isNowFull ? '（再次回复「提示」或「揭晓」公布答案）' : ''
+    const caption = parts.length
+      ? `💡 提示 ${hintIndex}/${MAX_HINTS}：${parts.join(' · ')}${suffix}`
+      : (suffix ? `💡 提示 ${hintIndex}/${MAX_HINTS}${suffix}` : '')
+    const replyContent = caption ? [segment.image(imgBuf), `\n${caption}`] : segment.image(imgBuf)
+
     const result = await e.reply(replyContent)
     if (saveGame(result, game, e.group_id)) {
       if (oldMessageId) {
