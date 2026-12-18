@@ -8,6 +8,7 @@
  * 
  * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
  */
+import cfg from '../../../lib/config/config.js'
 import { setMsgEmojiLike, recallMessage, mentionedUserId } from '../utils/message.js'
 import { isDivingGroup } from '../utils/group-policy.js'
 import { getSharp } from '../utils/sharp-loader.js'
@@ -136,6 +137,45 @@ function clearGame(game) {
   }
 }
 
+function getGroupBotAliases(e) {
+  const aliases = new Set()
+  const sources = []
+  try {
+    sources.push(cfg.getGroup?.(e?.self_id, e?.group_id)?.botAlias)
+  } catch {}
+  try {
+    // 兼容仅接受 group_id 单参数的 Yunzai 分支
+    if (e?.group_id !== undefined) sources.push(cfg.getGroup?.(e.group_id)?.botAlias)
+  } catch {}
+  for (const source of sources) {
+    for (const item of Array.isArray(source) ? source : [source]) {
+      if (typeof item !== 'string') continue
+      const trimmed = item.trim()
+      if (trimmed) aliases.add(trimmed)
+    }
+  }
+  return [...aliases].sort((a, b) => b.length - a.length)
+}
+
+function normalizeTextPrefix(text) {
+  let result = String(text || '').trim()
+  if (cfg?.bot?.['/→#']) result = result.replace(/^\/\s*/, '#')
+  return result.replace(/^[＃井]\s*/, '#').trim()
+}
+
+function normalizeReferencedMsg(e) {
+  let text = normalizeTextPrefix(e?.msg)
+  if (text && !e?.hasAlias) {
+    for (const alias of getGroupBotAliases(e)) {
+      if (text.startsWith(alias)) {
+        text = normalizeTextPrefix(text.slice(alias.length))
+        break
+      }
+    }
+  }
+  return text
+}
+
 export class GuessGroupMember extends plugin {
   constructor() {
     super({
@@ -149,13 +189,8 @@ export class GuessGroupMember extends plugin {
           fnc: 'startGame'
         },
         {
-          reg: '^(?:#?提示)\\s*$',
-          fnc: 'hintGame',
-          log: false
-        },
-        {
-          reg: '^(?!#).*$',
-          fnc: 'answerGame',
+          reg: '^[\\s\\S]*$',
+          fnc: 'handleReply',
           log: false
         }
       ]
@@ -184,9 +219,28 @@ export class GuessGroupMember extends plugin {
     return true
   }
 
-  async hintGame(e) {
-    // 必须引用仍在进行中的本局题图
+  async handleReply(e) {
+    if (!e.reply_id) return false
     const game = referencedGame(e)
+    if (!game) return false
+
+    const text = normalizeReferencedMsg(e)
+    if (/^#?\s*提示$/.test(text)) {
+      return this.hintGame(e, game)
+    }
+    // 避免拦截引用题图时附带的其他 # 指令（仅空白或单个 # 允许走猜人）
+    if (text.startsWith('#') && text !== '#') {
+      return false
+    }
+    if (mentionedUserId(e)) {
+      return this.answerGame(e, game)
+    }
+    return false
+  }
+
+  async hintGame(e, existingGame = null) {
+    // 必须引用仍在进行中的本局题图
+    const game = existingGame || referencedGame(e)
     if (!game)
       return false
     if (isDivingGroup(e))
@@ -211,12 +265,11 @@ export class GuessGroupMember extends plugin {
     return true
   }
 
-  async answerGame(e) {
-    if(!e.at) return false
-    const game = referencedGame(e)
-    if (!game) return false
+  async answerGame(e, existingGame = null) {
     const targetId = mentionedUserId(e)
     if (!targetId) return false
+    const game = existingGame || referencedGame(e)
+    if (!game) return false
     if (isDivingGroup(e)) return false
     if (targetId === game.member.userId) {
       const reacted = await setMsgEmojiLike(e, CORRECT_EMOJI)
