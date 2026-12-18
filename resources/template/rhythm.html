@@ -2,9 +2,9 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-12-15 01:28:45
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-15 16:16:50
+ * @LastEditTime: 2026-12-18 18:17:15
  * @FilePath: /kh-plugin/resources/template/rhythm.html
- * @Description: 
+ * @Description: 群作息榜模板
  * 
  * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
 -->
@@ -19,110 +19,308 @@
       *, *::before, *::after { box-sizing: border-box; }
       body {
         margin: 0;
-        width: 1000px;
         background: #eef3f8;
         color: #263548;
         font-family: "KHUnified", "Helvetica Neue", Helvetica, "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
         -webkit-font-smoothing: antialiased;
+        transform-origin: 0 0;
       }
-      .container { width: 944px; margin: 0 auto; padding: 20px 0 24px; }
-      .card {
-        padding: 24px 26px 20px;
+      .container {
+        width: 1080px;
+        margin: 0 auto;
+        padding: 22px 24px 24px;
+        background: #eef3f8;
+      }
+      .container.single-wrap {
+        width: 800px;
+      }
+      .header {
+        padding: 22px 26px 20px;
         border: 1px solid #dce6f0;
-        border-radius: 20px;
-        background: #ffffff;
-        box-shadow: 0 8px 24px rgba(48, 72, 96, 0.08);
+        border-radius: 16px 16px 0 0;
+        background: #fff;
+        box-shadow: 0 8px 24px rgba(48, 72, 96, .08);
       }
-      .header { text-align: center; margin-bottom: 18px; }
-      .title { font-size: 28px; font-weight: 800; color: #0f172a; letter-spacing: 0.2px; }
-      .subtitle { margin-top: 8px; font-size: 12.5px; color: #64748b; }
-      .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
-      .grid.single { grid-template-columns: 1fr; }
-      .col { min-width: 0; padding: 14px 16px; border: 1px solid #e8eef6; border-radius: 16px; background: #f8fafc; }
-      .col-title { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 16px; font-weight: 800; color: #0f172a; }
-      .col-title::before { width: 10px; height: 10px; border-radius: 50%; content: ""; background: #94a3b8; }
-      .col.night .col-title::before { background: #6366f1; }
-      .col.early .col-title::before { background: #f59e0b; }
-      .col.health .col-title::before { background: #10b981; }
-      .row { padding: 9px 0; border-bottom: 1px dashed #e6eef6; }
-      .row:last-child { border-bottom: none; }
-      .row-top { display: flex; align-items: center; gap: 8px; }
-      .rank {
+      .eyebrow {
+        margin: 0 0 6px;
+        color: #7192b3;
+        font-size: 13px;
+        font-weight: 700;
+        letter-spacing: 1.4px;
+        text-transform: uppercase;
+      }
+      .title {
+        margin: 0;
+        font-size: 28px;
+        line-height: 1.25;
+        font-weight: 750;
+        color: #1e2d3d;
+      }
+      .subtitle {
+        margin: 7px 0 0;
+        color: #7d8da1;
+        font-size: 14px;
+        line-height: 1.5;
+      }
+      .content {
+        padding: 16px 18px 0;
+        border: 1px solid #dce6f0;
+        border-top: 0;
+        border-radius: 0 0 16px 16px;
+        background: rgba(255, 255, 255, .68);
+        box-shadow: 0 8px 24px rgba(48, 72, 96, .08);
+        overflow: hidden;
+      }
+      .single-wrap .content {
+        padding: 14px 22px 0;
+        background: rgba(255, 255, 255, .86);
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 14px;
+      }
+      .grid.single {
+        grid-template-columns: 1fr;
+        gap: 0;
+      }
+      .col {
+        min-width: 0;
+        padding: 14px 14px 12px;
+        border: 1px solid #dce6f0;
+        border-radius: 14px;
+        background: #ffffff;
+      }
+      .grid.single .col {
+        padding: 2px 0 6px;
+        border: 0;
+        border-radius: 0;
+        background: transparent;
+      }
+      .col-head {
         display: flex;
         align-items: center;
-        justify-content: center;
-        width: 22px;
-        height: 22px;
-        flex-shrink: 0;
-        border-radius: 50%;
-        background: #edf2f7;
-        color: #64748b;
-        font-size: 12px;
-        font-weight: 800;
+        gap: 8px;
+        margin-bottom: 12px;
+        padding-bottom: 10px;
+        border-bottom: 1px solid #ebf0f6;
       }
-      .rank.rank-top { color: #ffffff; }
-      .rank.rank-1 { background: linear-gradient(135deg, #fbbf24, #f59e0b); }
-      .rank.rank-2 { background: linear-gradient(135deg, #cbd5e1, #94a3b8); }
-      .rank.rank-3 { background: linear-gradient(135deg, #d8a47f, #b45309); }
+      .grid.single .col-head {
+        display: none;
+      }
+      .col-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        flex: 0 0 10px;
+        background: #94a3b8;
+      }
+      .col.night .col-dot { background: #8f9bf2; }
+      .col.early .col-dot { background: #f2b46b; }
+      .col.health .col-dot { background: #6cc99e; }
+      .col-title {
+        font-size: 16px;
+        font-weight: 750;
+        color: #243447;
+      }
+      .col-sub {
+        margin-left: auto;
+        font-size: 11.5px;
+        color: #8c9db0;
+      }
+      .row {
+        padding: 7px 0;
+      }
+      .row + .row {
+        border-top: 1px dashed #ebf0f6;
+      }
+      .grid.single .row {
+        padding: 8px 0;
+        border-top: 0;
+      }
+      .row-main {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .grid.single .row-main {
+        gap: 12px;
+      }
+      .rank-num {
+        width: 26px;
+        flex: 0 0 26px;
+        color: #7f93a8;
+        font-size: 14px;
+        font-weight: 700;
+        font-style: italic;
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: -0.3px;
+      }
+      .grid.single .rank-num {
+        width: 38px;
+        flex-basis: 38px;
+        font-size: 17px;
+      }
       .avatar {
-        width: 34px;
-        height: 34px;
-        flex-shrink: 0;
+        width: 36px;
+        height: 36px;
+        flex: 0 0 36px;
         border-radius: 50%;
         object-fit: cover;
-        background: #e2e8f0;
-        border: 2px solid #ffffff;
-        box-shadow: 0 1px 4px rgba(15, 23, 42, 0.12);
+        background: #f4f7fb;
+        border: 2px solid #fff;
+        box-shadow: 0 0 0 1px #d7e2ee, 0 1px 4px rgba(48, 72, 96, .08);
+      }
+      .grid.single .avatar {
+        width: 52px;
+        height: 52px;
+        flex-basis: 52px;
       }
       .avatar-fallback {
         display: flex;
         align-items: center;
         justify-content: center;
-        color: #475569;
+        color: #5b738c;
         font-size: 14px;
-        font-weight: 800;
+        font-weight: 700;
       }
-      .who { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
-      .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 700; color: #334155; }
-      .score { flex-shrink: 0; font-size: 14px; font-weight: 800; color: #0f172a; }
-      .bar { margin: 7px 0 0 30px; height: 8px; border-radius: 999px; background: #edf2f7; overflow: hidden; }
-      .bar-fill { height: 100%; border-radius: 999px; background: #94a3b8; }
-      .night .bar-fill { background: linear-gradient(90deg, #a78bfa, #6366f1); }
-      .early .bar-fill { background: linear-gradient(90deg, #fcd34d, #f97316); }
-      .health .bar-fill { background: linear-gradient(90deg, #6ee7b7, #10b981); }
-      .detail { margin: 5px 0 0 30px; font-size: 10.5px; line-height: 1.45; color: #94a3b8; }
-      .note { margin-top: 14px; text-align: center; font-size: 11px; color: #94a3b8; }
-      .footer { margin-top: 16px; text-align: center; font-size: 11.5px; color: #94a3b8; }
+      .bar-wrap {
+        flex: 1;
+        min-width: 0;
+      }
+      .bar-container {
+        position: relative;
+        height: 32px;
+        border-radius: 9px;
+        background: #f2f6fa;
+        box-shadow: inset 0 0 0 1px rgba(210, 223, 236, .65);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 0 10px;
+        overflow: hidden;
+      }
+      .grid.single .bar-container {
+        height: 38px;
+        border-radius: 10px;
+        padding: 0 14px;
+        gap: 12px;
+      }
+      .bar-fill {
+        position: absolute;
+        left: 0;
+        top: 0;
+        height: 100%;
+        border-radius: 9px;
+        z-index: 1;
+      }
+      .grid.single .bar-fill {
+        border-radius: 10px;
+      }
+      .night .bar-fill { background: linear-gradient(90deg, #e5e8ff, #d3d8ff); }
+      .early .bar-fill { background: linear-gradient(90deg, #ffefd9, #ffe0b8); }
+      .health .bar-fill { background: linear-gradient(90deg, #daf7e8, #c2f0d8); }
+      .name {
+        position: relative;
+        z-index: 2;
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: 13.5px;
+        font-weight: 700;
+        color: #243447;
+      }
+      .grid.single .name {
+        font-size: 15.5px;
+      }
+      .score {
+        position: relative;
+        z-index: 2;
+        flex: 0 0 auto;
+        font-size: 13px;
+        font-weight: 650;
+        color: #465a70;
+        font-variant-numeric: tabular-nums;
+      }
+      .grid.single .score {
+        font-size: 14px;
+      }
+      .detail {
+        margin: 4px 0 0 78px;
+        font-size: 11px;
+        line-height: 1.4;
+        color: #8798ab;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .grid.single .detail {
+        margin: 5px 0 0 114px;
+        font-size: 12px;
+      }
+      .note {
+        margin: 14px 0 2px;
+        color: #8798ab;
+        font-size: 12.5px;
+        line-height: 1.5;
+        text-align: center;
+      }
+      .footer {
+        margin: 12px -18px 0;
+        padding: 12px 20px 13px;
+        border-top: 1px solid #dbe4ee;
+        color: #7b8ba0;
+        font-size: 13.5px;
+        line-height: 1.35;
+        text-align: center;
+      }
+      .single-wrap .footer {
+        margin: 12px -22px 0;
+      }
     </style>
   </head>
-  <body>
-    <div class="container">
-      <div class="card">
-        <div class="header">
-          <div class="title">{{title}}</div>
-          <div class="subtitle">{{subtitle}}</div>
-        </div>
+  <body style="{{bodyScale}}">
+    <div class="container {{if single}}single-wrap{{/if}}">
+      <header class="header">
+        <p class="eyebrow">kh-plugin · 群作息榜</p>
+        <h1 class="title">{{if single && columns.length}}{{columns[0].title}}{{else}}{{title}}{{/if}}</h1>
+        <p class="subtitle">{{subtitle}}</p>
+      </header>
+      <main class="content">
         <div class="grid {{if single}}single{{/if}}">
           {{each columns col}}
-          <div class="col {{col.key}}">
-            <div class="col-title">{{col.title}}</div>
+          <section class="col {{col.key}}">
+            <div class="col-head">
+              <span class="col-dot"></span>
+              <span class="col-title">{{col.title}}</span>
+              {{if col.hint}}<span class="col-sub">{{col.hint}}</span>{{/if}}
+            </div>
             {{each col.items item}}
             <div class="row">
-              <div class="row-top">
-                <span class="rank{{if item.rank <= 3}} rank-top rank-{{item.rank}}{{/if}}">{{item.rank}}</span>
+              <div class="row-main">
+                <div class="rank-num">#{{item.rank}}</div>
                 {{if item.avatar}}<img class="avatar" src="{{item.avatar}}" alt="">{{else}}<div class="avatar avatar-fallback">{{item.name ? item.name.slice(0,1) : '?'}}</div>{{/if}}
-                <div class="who"><span class="name">{{item.name}}</span><span class="score">{{item.scoreText}}</span></div>
+                <div class="bar-wrap">
+                  <div class="bar-container">
+                    <div class="bar-fill" style="width: {{item.score}}%;"></div>
+                    <div class="name">{{item.name}}</div>
+                    <div class="score">{{item.scoreText}}</div>
+                  </div>
+                </div>
               </div>
-              <div class="bar"><div class="bar-fill" style="width:{{item.score}}%"></div></div>
               <div class="detail">{{item.detail}}</div>
             </div>
             {{/each}}
-          </div>
+          </section>
           {{/each}}
         </div>
-        <div class="note">指数基于发言时间估算，仅反映发言作息，不代表真实睡眠</div>
-      </div>
-      <div class="footer">{{footer}}</div>
+        <div class="note">指数基于发言时间估算，仅反映发言作息，不代表真实睡眠。</div>
+        <div class="footer">{{footer}}</div>
+      </main>
     </div>
   </body>
 </html>

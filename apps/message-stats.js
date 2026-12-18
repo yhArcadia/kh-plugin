@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-11-30 20:13:11
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-15 16:16:38
+ * @LastEditTime: 2026-12-18 18:17:01
  * @FilePath: /kh-plugin/apps/message-stats.js
  * @Description: 
  * 
@@ -563,7 +563,8 @@ export class MessageStats extends plugin {
       }
       const keys = kind ? [kindMap[kind]] : ['night', 'early', 'health'];
       const titles = { night: '熬夜榜', early: '早起榜', health: '养生榜' };
-      const columns = keys.map(key => ({ key, title: titles[key], items: board.boards[key].slice(0, 10).map(item => ({ ...item })) }));
+      const hints = { night: '0–6点占比', early: '6–9点第一条', health: '综合评分' };
+      const columns = keys.map(key => ({ key, title: titles[key], hint: hints[key], items: board.boards[key].slice(0, 10).map(item => ({ ...item })) }));
       const rhythmIds = [...new Set(columns.flatMap(col => col.items.map(item => item.id)))];
       const rhythmAvatars = await statsAvatars(rhythmIds);
       for (const col of columns) {
@@ -576,7 +577,7 @@ export class MessageStats extends plugin {
         image = await Promise.race([
           screenshot('rhythm', randomUUID(), {
             title: '作息榜', subtitle, columns, single: keys.length === 1,
-            footer: pluginFooter(), imgType: 'png'
+            footer: pluginFooter(), bodyScale: bodyScale(config.renderScale), imgType: 'png'
           }),
           new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('作息榜渲染超时')), 15000); })
         ]);
