@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-08-28 22:07:05
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-18 23:20:20
+ * @LastEditTime: 2026-12-18 23:49:43
  * @FilePath: /kh-plugin/apps/guess-group-member.js
  * @Description: 
  * 
@@ -496,7 +496,7 @@ export class GuessGroupMember extends plugin {
     const imgBuf = useMosaic ? await renderCropWithMosaic(game) : await renderCrop(game)
 
     const parts = []
-    if (useMosaic) parts.push('附赠高度打码全图')
+    if (useMosaic) parts.push('附打码头像')
     if (step.text) parts.push(step.text)
     const hintIndex = Math.min(game.hints, MAX_HINTS)
     const suffix = isNowFull ? '（再次回复「提示」或「揭晓」公布答案）' : ''
