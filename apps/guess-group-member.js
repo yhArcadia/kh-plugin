@@ -2,12 +2,13 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-08-28 22:07:05
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-09-08 00:04:21
+ * @LastEditTime: 2026-12-18 18:59:01
  * @FilePath: /kh-plugin/apps/guess-group-member.js
  * @Description: 
  * 
  * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
  */
+
 import cfg from '../../../lib/config/config.js'
 import { setMsgEmojiLike, recallMessage, mentionedUserId } from '../utils/message.js'
 import { isDivingGroup } from '../utils/group-policy.js'
@@ -88,29 +89,106 @@ function prune() {
     if (game.expiresAt <= Date.now()) activeGames.delete(id)
   }
 }
-function saveGame(messageId, game, groupId) {
-  if (messageId === undefined || messageId === null) return false
+/** 发送结果中的消息 ID：TRSS 多段发送时可能返回数组 */
+function sentMessageId(result) {
+  const id = result?.message_id
+  return Array.isArray(id) ? id[0] : id
+}
+function saveGame(result, game, groupId) {
+  const messageId = sentMessageId(result)
+  if (messageId === undefined || messageId === null || messageId === '') return false
   prune()
   activeGames.set(
     String(messageId),
     {
       ...game, groupId: String(groupId || ''),
+      // Miao-Yunzai(icqq / ws-plugin) 的引用只给 seq，留存以便比对
+      seq: result?.seq ?? null,
       expiresAt: Date.now() + GAME_TTL_MS
     })
   return true
 }
-function referencedGame(e) {
+function gameById(id, groupId) {
+  if (id === undefined || id === null || id === '') return null
+  const game = activeGames.get(String(id))
+  return game?.groupId === String(groupId || '') ? game : null
+}
+/** 从事件中收集引用信息，兼容 TRSS(e.reply_id) 与 Miao-Yunzai(e.source) */
+function replyInfo(e) {
+  const ids = []
+  if (e?.reply_id != null) ids.push(e.reply_id)
+  const seg = Array.isArray(e?.message) ? e.message.find(i => i?.type === 'reply') : null
+  if (seg) ids.push(seg.id ?? seg.data?.id)
+  const source = e?.source
+  if (source) ids.push(source.message_id, source.id)
+  return {
+    has: Boolean(e?.reply_id != null || seg || source),
+    ids: ids.filter(id => id !== undefined && id !== null && id !== ''),
+    source
+  }
+}
+/** 获取被引用的原消息（失败返回 null） */
+async function fetchQuoted(e, source) {
+  try {
+    if (typeof e.getReply === 'function') {
+      const msg = await e.getReply()
+      if (msg) return Array.isArray(msg) ? msg[0] : msg
+    }
+  } catch {}
+  try {
+    if (source?.seq != null && typeof e.group?.getChatHistory === 'function')
+      return (await e.group.getChatHistory(source.seq, 1))?.pop() || null
+  } catch {}
+  return null
+}
+function quotedSenderId(msg) {
+  return String(msg?.sender?.user_id ?? msg?.user_id ?? '')
+}
+/**
+ * 找到被引用的本局题图。
+ * 先精确匹配消息 ID；不同框架/协议端的 ID 可能对不上，
+ * 此时只要被引用的是 Bot 自己的消息，就按 seq 或本群最新一局兜底。
+ */
+async function findReferencedGame(e) {
   prune()
-  const game = activeGames.get(String(e?.reply_id))
-  return game?.groupId === String(e.group_id || '') ? game : null
+  const info = replyInfo(e)
+  if (!info.has) return null
+  for (const id of info.ids) {
+    const game = gameById(id, e.group_id)
+    if (game) return game
+  }
+  const latest = latestGame(e.group_id)
+  if (!latest) return null
+
+  const selfId = String(e.self_id ?? e.bot?.uin ?? '')
+  let fromBot = info.source?.user_id != null ? String(info.source.user_id) === selfId : null
+  let seq = info.source?.seq ?? null
+  if (fromBot === null) {
+    const quoted = await fetchQuoted(e, info.source)
+    if (!quoted) return null
+    for (const id of [quoted.message_id, quoted.id]) {
+      const game = gameById(id, e.group_id)
+      if (game) return game
+    }
+    fromBot = quotedSenderId(quoted) === selfId
+    seq ??= quoted.seq ?? quoted.message_seq ?? null
+  }
+  if (!fromBot) return null
+  if (seq != null) {
+    for (const game of activeGames.values()) {
+      if (game.groupId === String(e.group_id || '') && game.seq != null && String(game.seq) === String(seq))
+        return game
+    }
+  }
+  log.d(`[猜群友] 引用消息 ID 未命中（${info.ids.join(',') || '无'}），回退到本群最新一局`)
+  return latest.game
 }
 function latestGame(groupId) {
   prune()
+  // Map 按插入顺序遍历，最后匹配到的即最新（消息 ID 不一定是数字）
   let found = null
   for (const [messageId, game] of activeGames) {
-    if (game.groupId === String(groupId || '') && (!found || Number(messageId) > Number(found.messageId))) {
-      found = { messageId, game }
-    }
+    if (game.groupId === String(groupId || '')) found = { messageId, game }
   }
   return found
 }
@@ -122,7 +200,7 @@ function latestMessageForGame(game) {
         current.groupId === game.groupId &&
         current.expiresAt === game.expiresAt)
     )
-    .sort((a, b) => Number(b[0]) - Number(a[0]))[0]?.[0]
+    .at(-1)?.[0]
 }
 function clearGame(game) {
   for (const [id, current] of activeGames) {
@@ -210,7 +288,7 @@ export class GuessGroupMember extends plugin {
       }
       const game = await createGame(e.group_id, e.self_id, memberSet)
       const result = await e.reply(segment.image(await renderCrop(game)))
-      if (!saveGame(result?.message_id, game, e.group_id))
+      if (!saveGame(result, game, e.group_id))
         log.w('[猜群友] 未取得题图消息 ID')
     } catch (error) {
       log.e('[猜群友] 出题失败', error)
@@ -220,27 +298,25 @@ export class GuessGroupMember extends plugin {
   }
 
   async handleReply(e) {
-    if (!e.reply_id) return false
-    const game = referencedGame(e)
-    if (!game) return false
+    if (!replyInfo(e).has) return false
+    // 本群没有进行中的对局时不做任何解析
+    if (!latestGame(e.group_id)) return false
 
     const text = normalizeReferencedMsg(e)
-    if (/^#?\s*提示$/.test(text)) {
-      return this.hintGame(e, game)
-    }
+    let action = null
+    if (/^#?\s*提示$/.test(text)) action = 'hint'
     // 避免拦截引用题图时附带的其他 # 指令（仅空白或单个 # 允许走猜人）
-    if (text.startsWith('#') && text !== '#') {
-      return false
-    }
-    if (mentionedUserId(e)) {
-      return this.answerGame(e, game)
-    }
-    return false
+    else if ((!text.startsWith('#') || text === '#') && mentionedUserId(e)) action = 'answer'
+    if (!action) return false
+
+    const game = await findReferencedGame(e)
+    if (!game) return false
+    return action === 'hint' ? this.hintGame(e, game) : this.answerGame(e, game)
   }
 
   async hintGame(e, existingGame = null) {
     // 必须引用仍在进行中的本局题图
-    const game = existingGame || referencedGame(e)
+    const game = existingGame || await findReferencedGame(e)
     if (!game)
       return false
     if (isDivingGroup(e))
@@ -252,13 +328,15 @@ export class GuessGroupMember extends plugin {
       clearGame(game)
       return true
     }
-    const oldMessageId = latestMessageForGame(game) || String(e.reply_id)
+    const oldMessageId = latestMessageForGame(game)
     growCrop(game)
     game.shownBounds = [...game.shownBounds, cropBounds(game)]
     const result = await e.reply(segment.image(await renderCrop(game)))
-    if (saveGame(result?.message_id, game, e.group_id)) {
-      activeGames.delete(String(oldMessageId))
-      await recallMessage(e, oldMessageId)
+    if (saveGame(result, game, e.group_id)) {
+      if (oldMessageId) {
+        activeGames.delete(String(oldMessageId))
+        await recallMessage(e, oldMessageId)
+      }
     } else {
       log.w('[猜群友] 未取得提示图消息 ID')
     }
@@ -268,7 +346,7 @@ export class GuessGroupMember extends plugin {
   async answerGame(e, existingGame = null) {
     const targetId = mentionedUserId(e)
     if (!targetId) return false
-    const game = existingGame || referencedGame(e)
+    const game = existingGame || await findReferencedGame(e)
     if (!game) return false
     if (isDivingGroup(e)) return false
     if (targetId === game.member.userId) {
