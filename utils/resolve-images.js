@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-08-28
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-08-28 23:27:08
+ * @LastEditTime: 2026-12-18 22:59:12
  * @FilePath: /kh-plugin/utils/resolve-images.js
  * @Description: 从指令事件中解析图片来源，返回 { sender, at, reply } 结构。
  *               sender: 发送者头像
@@ -18,10 +18,17 @@ export function getAvatarUrl(qq) {
 	return `https://q1.qlogo.cn/g?b=qq&s=640&nk=${qq}`;
 }
 
-export async function downloadAvatar(userId) {
+export async function downloadAvatarWithMeta(userId) {
 	const response = await fetch(getAvatarUrl(userId), { signal: AbortSignal.timeout(10000) });
 	if (!response.ok) throw new Error(`头像下载失败：HTTP ${response.status}`);
-	return Buffer.from(await response.arrayBuffer());
+	return {
+		buffer: Buffer.from(await response.arrayBuffer()),
+		lastModified: response.headers.get('last-modified') || ''
+	};
+}
+
+export async function downloadAvatar(userId) {
+	return (await downloadAvatarWithMeta(userId)).buffer;
 }
 
 function extractForwardId(seg) {

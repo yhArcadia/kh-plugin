@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-11-30 20:13:11
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-18 18:17:01
+ * @LastEditTime: 2026-12-18 23:20:29
  * @FilePath: /kh-plugin/apps/message-stats.js
  * @Description: 
  * 
@@ -163,7 +163,7 @@ export class MessageStats extends plugin {
       rule: [
         { reg: '^#?(?:发言统计群|群发言统计)(?:\\s|$)', fnc: 'groupStats' },
         { reg: '^#?(?:发言统计|kh发言)(?:\\s|$)', fnc: 'personalStats' },
-        { reg: '^#?作息榜', fnc: 'rhythmBoard' },
+        { reg: '^#?(?:作息|熬夜|早起|养生)榜', fnc: 'rhythmBoard' },
         { reg: '^#?(?:群关系网|群关系图)', fnc: 'groupRelations' },
         { reg: '^#?(?:关系网|关系图)', fnc: 'personalRelations' },
         { reg: '^#?(?:kh)?(?:添加人机|加入人机|人机添加)(?:\\s|$)', fnc: 'addBots' },
@@ -539,15 +539,15 @@ export class MessageStats extends plugin {
     if (!Number.isSafeInteger(gid) || gid <= 0) { await e.reply('请在群内使用作息榜'); return true; }
     if (!isGroupAllowed(gid, config)) { await e.reply('该群不在插件允许范围'); return true; }
     const raw = String(e.msg ?? '').trim().replace(/^#/, '');
-    const commandAt = raw.indexOf('作息榜');
-    const rest = commandAt >= 0 ? raw.slice(commandAt + '作息榜'.length).trim() : '';
+    const match = raw.match(/^(作息|熬夜|早起|养生)榜(.*)$/);
+    const rest = (match?.[2] || '').trim();
     const tokens = rest ? rest.split(/\s+/) : [];
     const kindMap = { 熬夜: 'night', 早起: 'early', 养生: 'health' };
-    let kind = null, days = null;
+    let kind = match?.[1] && match[1] !== '作息' ? match[1] : null, days = null;
     for (const token of tokens) {
       if (kindMap[token]) kind = token;
       else if (/^\d+天$/.test(token)) days = Number(token.slice(0, -1));
-      else { await e.reply('用法：#作息榜 [熬夜|早起|养生] [N天]'); return true; }
+      else { await e.reply('用法：#作息榜 [熬夜|早起|养生] [N天]（也支持 #熬夜榜 / #早起榜 / #养生榜 [N天]）'); return true; }
     }
     if (days !== null && (!Number.isSafeInteger(days) || days < 1 || days > config.messageStatsRetentionDays)) {
       await e.reply('天数须在 1 到 ' + config.messageStatsRetentionDays + ' 之间');

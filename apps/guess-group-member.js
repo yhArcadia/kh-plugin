@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-08-28 22:07:05
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-18 18:59:01
+ * @LastEditTime: 2026-12-18 22:59:17
  * @FilePath: /kh-plugin/apps/guess-group-member.js
  * @Description: 
  * 
@@ -13,8 +13,22 @@ import cfg from '../../../lib/config/config.js'
 import { setMsgEmojiLike, recallMessage, mentionedUserId } from '../utils/message.js'
 import { isDivingGroup } from '../utils/group-policy.js'
 import { getSharp } from '../utils/sharp-loader.js'
-import { downloadAvatar } from '../utils/resolve-images.js'
+import { downloadAvatarWithMeta } from '../utils/resolve-images.js'
 import { config } from '../components/runtime.js'
+import { getHistoryDetailed } from '../components/storage.js'
+import { currentRecorder } from '../services/message-stats/listener.js'
+import { isExcludedUin } from '../services/message-stats/bots.js'
+import {
+  MIN_DB_CANDIDATES,
+  RECENT_AVOID_MAX,
+  selectDbCandidates,
+  analyzeAvatarHistory,
+  isDefaultAvatarLastModified,
+  computeCandidateWeight,
+  filterRecentAnswers,
+  weightedOrder,
+  buildMemberTextHint
+} from '../services/guess-member-pool.js'
 import { decodeRedisUid } from '../utils/uid-encoder.js'
 import { log } from '../utils/logger.js'
 import { renderCrop, renderReveal, cropBounds, randomCropCenter } from '../render/guess-group-member-renderer.js'
@@ -26,6 +40,34 @@ const GAME_TTL_MS = 3 * 60 * 60 * 1000 // 3 小时
 const CORRECT_EMOJI = 144 // 🎉 礼花
 const WRONG_EMOJI = 123 // no
 const activeGames = new Map()
+const recentAnswers = new Map()
+
+function rememberAnswer(groupId, userId) {
+  const key = String(groupId || '')
+  const uid = String(userId || '')
+  if (!key || !uid) return
+  const list = recentAnswers.get(key) || []
+  list.push(uid)
+  if (list.length > RECENT_AVOID_MAX * 2) {
+    list.splice(0, list.length - RECENT_AVOID_MAX * 2)
+  }
+  recentAnswers.set(key, list)
+}
+
+function getStatsStore(groupId) {
+  const recorder = currentRecorder()
+  const gid = Number(groupId)
+  if (
+    !recorder ||
+    recorder.phase !== '就绪' ||
+    !recorder.store ||
+    !config.messageStatsEnabled ||
+    (Number.isSafeInteger(gid) && config.messageStatsExcludeGroups?.includes(gid))
+  ) {
+    return null
+  }
+  return recorder.store
+}
 
 async function recentSpeakers(groupId, selfId, memberSet) {
   const prefix = `${config.redisPrefix}:${groupId}:`
@@ -36,14 +78,19 @@ async function recentSpeakers(groupId, selfId, memberSet) {
       const history = JSON.parse(await redis.get(key) || '[]')
       const record = history.at(-1)
       const userId = String(record?.user_id || decodeRedisUid(key.slice(prefix.length)))
-      if (!record?.last_sent_time || record.is_robot || userId === String(selfId || ''))
+      if (!record?.last_sent_time || record.is_robot || userId === String(selfId || '') || isExcludedUin(userId))
         continue
       if (memberSet && !memberSet.has(userId))
         continue
+      const rawTime = Number(record.last_sent_time)
+      const lastSentAt = rawTime > 1e12 ? Math.floor(rawTime / 1000) : rawTime
       speakers.push({
         userId,
-        lastSentTime: Number(record.last_sent_time),
-        nickname: record.card || record.nickname || userId
+        lastSentTime: rawTime,
+        lastSentAt,
+        nickname: record.card || record.nickname || userId,
+        history,
+        source: 'redis'
       })
     } catch (error) {
       log.w(`[猜群友] 跳过无效活跃记录 ${key}：${error?.message || error}`)
@@ -52,16 +99,69 @@ async function recentSpeakers(groupId, selfId, memberSet) {
   return speakers.sort((a, b) => b.lastSentTime - a.lastSentTime).slice(0, CANDIDATE_LIMIT)
 }
 
+async function buildCandidatePool(groupId, selfId, memberSet) {
+  const nowMs = Date.now()
+  const nowSec = Math.floor(nowMs / 1000)
+  let pool = []
+
+  const store = getStatsStore(groupId)
+  if (store) {
+    try {
+      const dbCandidates = selectDbCandidates(store, groupId, { selfId, memberSet, nowSec })
+      if (dbCandidates.length >= MIN_DB_CANDIDATES) {
+        pool = dbCandidates
+      }
+    } catch (err) {
+      log.w(`[猜群友] 查询发言统计库失败，回退 Redis 活跃记录：${err?.message || err}`)
+    }
+  }
+
+  if (!pool.length) {
+    pool = await recentSpeakers(groupId, selfId, memberSet)
+  }
+  if (!pool.length) return []
+
+  const enriched = await Promise.all(pool.map(async member => {
+    let history = member.history
+    if (!history) {
+      try {
+        history = (await getHistoryDetailed(redis, config, groupId, member.userId))?.history || []
+      } catch {
+        history = []
+      }
+    }
+    const { isDefaultAvatar, avatarAgeSec } = analyzeAvatarHistory(history, nowMs)
+    const latest = history.at(-1)
+    const nickname = (member.nickname === member.userId && (latest?.card || latest?.nickname))
+      ? (latest.card || latest.nickname)
+      : member.nickname
+    const { history: _dropHistory, ...rest } = member
+    return { ...rest, nickname, isDefaultAvatar, avatarAgeSec }
+  }))
+
+  const nonDefault = enriched.filter(member => !member.isDefaultAvatar)
+  const effectivePool = nonDefault.length ? nonDefault : enriched
+  const deduplicated = filterRecentAnswers(effectivePool, recentAnswers.get(String(groupId || '')))
+  const weighted = deduplicated.map(member => ({
+    ...member,
+    weight: computeCandidateWeight(member, { nowSec })
+  }))
+  return weightedOrder(weighted)
+}
+
 async function createGame(groupId, selfId, memberSet) {
-  const pool = await recentSpeakers(groupId, selfId, memberSet)
-  if (!pool.length) throw new Error('who_are_you 中没有可用的近期发言记录')
+  const candidates = await buildCandidatePool(groupId, selfId, memberSet)
+  if (!candidates.length) throw new Error('who_are_you 中没有可用的近期发言记录')
   const sharp = await getSharp()
-  // 个别头像下载可能暂时失败，换候选继续尝试。
-  const candidates = [...pool].sort(() => Math.random() - 0.5)
+  // 个别头像下载可能暂时失败或为默认头像，换候选继续尝试。
   let lastError
   for (const member of candidates) {
     try {
-      const avatar = await downloadAvatar(member.userId)
+      const { buffer: avatar, lastModified } = await downloadAvatarWithMeta(member.userId)
+      if (isDefaultAvatarLastModified(lastModified)) {
+        log.d(`[猜群友] 跳过默认头像候选 ${member.userId} (${lastModified})`)
+        continue
+      }
       const meta = await sharp(avatar).pipelineColourspace('srgb').metadata()
       const imageWidth = meta.width || 0
       const imageHeight = meta.height || 0
@@ -70,6 +170,7 @@ async function createGame(groupId, selfId, memberSet) {
       const { centerX, centerY } = randomCropCenter(imageWidth, imageHeight, cropSide)
       const game = { member, avatar, imageWidth, imageHeight, centerX, centerY, cropSide, hints: 0 }
       game.shownBounds = [cropBounds(game)]
+      rememberAnswer(groupId, member.userId)
       return game
     } catch (error) { lastError = error }
   }
@@ -329,9 +430,22 @@ export class GuessGroupMember extends plugin {
       return true
     }
     const oldMessageId = latestMessageForGame(game)
-    growCrop(game)
+    const isNowFull = growCrop(game)
     game.shownBounds = [...game.shownBounds, cropBounds(game)]
-    const result = await e.reply(segment.image(await renderCrop(game)))
+    const cropBuf = await renderCrop(game)
+    let textHint = ''
+    if (isNowFull) {
+      try {
+        const store = getStatsStore(e.group_id)
+        if (store) textHint = buildMemberTextHint(store, e.group_id, game.member.userId)
+      } catch (err) {
+        log.w(`[猜群友] 生成发言线索失败：${err?.message || err}`)
+      }
+    }
+    const replyContent = textHint
+      ? [segment.image(cropBuf), `\n💡 提示线索：${textHint}`]
+      : segment.image(cropBuf)
+    const result = await e.reply(replyContent)
     if (saveGame(result, game, e.group_id)) {
       if (oldMessageId) {
         activeGames.delete(String(oldMessageId))
