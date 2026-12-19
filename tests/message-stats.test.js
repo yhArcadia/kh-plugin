@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-12-15 16:25:14
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-19 22:11:04
+ * @LastEditTime: 2026-12-19 23:09:42
  * @FilePath: /kh-plugin/tests/message-stats.test.js
  * @Description: 
  * 
@@ -145,6 +145,64 @@ test('stats templates inject bundled font CSS', async () => {
   assert.ok(relation.includes('data-name="甲"'), 'stats-relation should serialize node names into the data bridge');
   assert.ok(relation.includes('data-focus="1"'), 'stats-relation should mark the focus node');
   assert.ok(relation.includes('甲 ↔') || relation.includes('甲'), 'stats-relation should render names');
+});
+
+test('bundledFontCss defines KHUnified, KHEmoji, disjoint ranges, and avoids * !important', async () => {
+  const { bundledFontCss } = await import('../components/render.js');
+  const css = bundledFontCss();
+
+  assert.ok(css.includes('font-family:"KHUnified"'), 'should define KHUnified');
+  assert.ok(css.includes('font-family:"KHEmoji"'), 'should define KHEmoji');
+  assert.ok(!/\*\s*\{[^}]*font-family:[^}]*!important/i.test(css), 'should not override all elements with !important');
+
+  const sansMatch = css.match(/--kh-font-sans:([^;]+);/);
+  assert.ok(sansMatch, 'should define --kh-font-sans');
+  const stack = sansMatch[1];
+  const idxUnified = stack.indexOf('"KHUnified"');
+  const idxKHEmoji = stack.indexOf('"KHEmoji"');
+  const idxApple = stack.indexOf('"Apple Color Emoji"');
+  const idxSegoe = stack.indexOf('"Segoe UI Emoji"');
+  const idxNotoEmoji = stack.indexOf('"Noto Color Emoji"');
+  const idxNotoCjk = stack.indexOf('"Noto Sans CJK SC"');
+  assert.ok(idxUnified >= 0 && idxKHEmoji > idxUnified, 'KHEmoji should come after KHUnified');
+  assert.ok(idxApple > idxKHEmoji && idxSegoe > idxApple && idxNotoEmoji > idxSegoe, 'cross-platform emoji fonts should follow KHEmoji');
+  assert.ok(idxNotoCjk > idxNotoEmoji, 'Noto Sans CJK SC should come after emoji fonts');
+
+  const faces = [...css.matchAll(/@font-face\{[^}]+\}/g)].map(m => m[0]);
+  const robotoFace = faces.find(f => f.includes('Roboto-Regular.ttf'));
+  const cjkFace = faces.find(f => f.includes('NotoSansCJK-Regular.ttc'));
+  assert.ok(robotoFace && cjkFace, 'should include Roboto and CJK @font-face rules');
+
+  const parseRanges = face => {
+    const m = face.match(/unicode-range:([^;]+);/);
+    assert.ok(m, 'face should have unicode-range');
+    return m[1].split(',').map(part => {
+      const clean = part.trim().replace(/^U\+/i, '');
+      const [start, end = start] = clean.split('-');
+      return [parseInt(start, 16), parseInt(end, 16)];
+    });
+  };
+  const robotoRanges = parseRanges(robotoFace);
+  const cjkRanges = parseRanges(cjkFace);
+  for (const [rs, re] of robotoRanges) {
+    for (const [cs, ce] of cjkRanges) {
+      assert.ok(re < cs || ce < rs, `Roboto range ${rs.toString(16)}-${re.toString(16)} overlaps CJK range ${cs.toString(16)}-${ce.toString(16)}`);
+    }
+  }
+  const cjkRangeText = cjkFace.match(/unicode-range:([^;]+);/)[1];
+  for (const expected of ['U+FF00-FFEF', 'U+FE10-FE1F', 'U+FE30-FE4F', 'U+AC00-D7AF']) {
+    assert.ok(cjkRangeText.includes(expected), `CJK unicode-range should include ${expected}`);
+  }
+
+  const root = fileURLToPath(new URL('../resources/template/', import.meta.url));
+  const templates = fs.readdirSync(root).filter(f => f.endsWith('.html'));
+  assert.equal(templates.length, 12, 'expected 12 HTML templates');
+  for (const file of templates) {
+    const content = fs.readFileSync(path.join(root, file), 'utf8');
+    const bodyMatch = content.match(/\bbody\s*\{([^}]*)\}/);
+    assert.ok(bodyMatch, `${file} should have a body CSS rule`);
+    assert.ok(!/\bfont-family\s*:/.test(bodyMatch[1]), `${file} body rule should not override font-family`);
+  }
 });
 
 test('relation graph commands parse mode, range and member limit', () => {

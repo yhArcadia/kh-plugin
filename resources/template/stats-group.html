@@ -2,13 +2,13 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-12-13 01:23:12
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-15 16:17:27
+ * @LastEditTime: 2026-12-19 23:06:47
  * @FilePath: /kh-plugin/resources/template/stats-group.html
  * @Description: 
  * 
  * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
 -->
- 
+
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -22,7 +22,6 @@
   body {
     width: 1000px;
     background: #ECF2F7;
-    font-family: KHUnified, -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
     color: #1E293B;
     padding: 28px;
     -webkit-font-smoothing: antialiased;
@@ -1113,11 +1112,13 @@
     }
     const off = document.createElement('canvas');
     const offCtx = off.getContext('2d', { willReadFrequently: true });
+    const wordFontFamily = (getComputedStyle(document.documentElement).getPropertyValue('--kh-font-sans') || '').trim()
+      || '"KHUnified", "KHEmoji", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif';
     const boxCache = new Map();
     function rasterizeWord(text, fontSize, vertical, isBold) {
       const cacheKey = text + '|' + fontSize + '|' + (vertical ? 1 : 0) + '|' + (isBold ? 1 : 0);
       if (boxCache.has(cacheKey)) return boxCache.get(cacheKey);
-      const font = `${isBold ? '800' : '600'} ${fontSize}px KHUnified, "PingFang SC", "Microsoft YaHei", sans-serif`;
+      const font = `${isBold ? '800' : '600'} ${fontSize}px ${wordFontFamily}`;
       offCtx.font = font;
       const m = offCtx.measureText(text);
       const textW = Math.ceil(m.width);
@@ -1260,7 +1261,11 @@
   }
 
   if (document.fonts && document.fonts.load) {
-    Promise.all([document.fonts.load('600 16px KHUnified'), document.fonts.load('800 40px KHUnified')])
+    Promise.all([
+      document.fonts.load('600 16px KHUnified'),
+      document.fonts.load('800 40px KHUnified'),
+      document.fonts.load('400 16px KHEmoji')
+    ])
       .then(() => document.fonts.ready).then(() => renderDenseWordCloud(canvas, words)).catch(() => renderDenseWordCloud(canvas, words));
   } else renderDenseWordCloud(canvas, words);
 })();
