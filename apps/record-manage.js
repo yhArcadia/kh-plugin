@@ -1,13 +1,14 @@
 /*
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
- * @Date: 2026-08-12 18:26:02
+ * @Date: 2026-12-19 21:15:16
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-09-06 22:05:08
- * @FilePath: /kh-plugin/apps/recordManage.js
- * @Description: 群员记录管理
+ * @LastEditTime: 2026-12-19 21:18:05
+ * @FilePath: /kh-plugin/apps/record-manage.js
+ * @Description: 
  * 
  * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
  */
+
 import { isDivingGroup } from '../utils/group-policy.js';
 import { BaseApp } from '../components/base-app.js';
 import { config } from '../components/runtime.js';

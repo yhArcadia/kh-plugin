@@ -1,21 +1,22 @@
 /*
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
- * @Date: 2026-08-08 20:52:03
+ * @Date: 2026-12-19 21:15:16
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-09-26 18:41:05
- * @FilePath: /kh-plugin/apps/scheduler.js
- * @Description: 定时任务初始化（不继承 plugin，由 index.js 统一调用）
+ * @LastEditTime: 2026-12-19 21:18:20
+ * @FilePath: /kh-plugin/services/scheduler.js
+ * @Description: 
  * 
  * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
  */
+
 import { Scheduler } from '../components/scheduler.js';
 import { config, getBot, memberUpdater, schedulerState } from '../components/runtime.js';
 import { log } from '../utils/logger.js';
 import { isGroupAllowed } from '../utils/group-policy.js';
-import { runOrphanScan } from '../services/orphan-scanner.js';
+import { runOrphanScan } from './orphan-scanner.js';
 import { headsDir } from '../components/paths.js';
 import path from 'node:path';
-import { cleanKhHtmlCache } from '../services/html-cache.js';
+import { cleanKhHtmlCache } from './html-cache.js';
 import { formatBytes } from '../utils/format.js';
 
 async function scheduleUpdateCore(operation = null) {

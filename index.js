@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-08-06 19:58:58
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-09-26 17:17:55
+ * @LastEditTime: 2026-12-19 21:17:38
  * @FilePath: /kh-plugin/index.js
  * @Description: 插件入口
  * 
@@ -63,7 +63,6 @@ if (migration.status === 'migrated') {
 
   const successModules = [];
   const failedModules = [];
-  let initSchedulerFn = null;
 
   for (let index = 0; index < files.length; index++) {
     const file = files[index];
@@ -77,12 +76,8 @@ if (migration.status === 'migrated') {
     }
     const { mod, elapsed } = result.value;
     const exported = Object.values(mod);
-    if (exported.find(v => typeof v === 'function' && v.name === 'initScheduler')) {
-      initSchedulerFn = exported.find(v => typeof v === 'function' && v.name === 'initScheduler');
-    }
     const App = exported.find(value => typeof value === 'function' && value.prototype instanceof plugin);
     if (!App) {
-      if (initSchedulerFn) continue;
       failedModules.push(file);
       log.e(`apps/${file} 未导出有效的 plugin 类，已跳过。`);
       continue;
@@ -94,12 +89,11 @@ if (migration.status === 'migrated') {
   // 清除重启前残留的操作锁，避免阻塞新任务
   await clearStaleOperationLock();
 
-  if (initSchedulerFn) {
-    try {
-      initSchedulerFn();
-    } catch (err) {
-      log.e(`初始化定时任务失败: ${err.message}`);
-    }
+  try {
+    const { initScheduler } = await import('./services/scheduler.js');
+    initScheduler();
+  } catch (err) {
+    log.e(`初始化定时任务失败: ${err.message}`);
   }
 
   const elapsed = Date.now() - startTime;
