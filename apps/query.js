@@ -38,6 +38,7 @@ import { plainMemberFields } from '../utils/member-fields.js';
 import { currentRecorder } from '../services/message-stats/listener.js';
 import { canQueryMember } from '../utils/permission-policy.js';
 import { renderMemberStatsImage, renderMemberRelationImage } from '../services/message-stats/showcase.js';
+import { renderHistory } from '../services/history-renderer.js';
 
 export class KhQuery extends BaseApp {
     constructor() {
@@ -236,7 +237,20 @@ export class KhQuery extends BaseApp {
             try {
                 let limit = isFullRender ? 0 : config.maxRenderLength;
                 const effectiveScale = capRenderScale(history.length, config.renderScale);
-                let img = await this.imgRender(e, groupId, gname, member, inquirer, history, limit, true, commonGroupCount, effectiveScale);
+                let img = await renderHistory({
+                    e,
+                    groupId,
+                    gname,
+                    member,
+                    inquirer,
+                    fullHistory: history,
+                    renderLimit: limit,
+                    showTimeline: true,
+                    redis,
+                    config: this.config,
+                    commonGroupCount,
+                    renderScale: effectiveScale
+                });
                 if (img) {
                     forwardMsgData.push({
                         message: img,

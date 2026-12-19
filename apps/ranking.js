@@ -43,6 +43,7 @@ import {
 import { log } from '../utils/logger.js';
 import { batchGetHistory } from '../components/storage.js';
 import { isExcludedUin } from '../services/message-stats/bots.js';
+import { rankRender } from '../services/ranking/renderer.js';
 import {
     computeVestScore,
     computeAvatarScore,
@@ -426,7 +427,15 @@ export class KhRanking extends BaseApp {
         try {
             let gname = e.group_name || e.group_id.toString();
             const effectiveScale = capRankScale(topN.length, config.renderScale);
-            const img = await this.rankRender(e.group_id, gname, topN, rankType, rankTitle, effectiveScale);
+            const img = await rankRender({
+                gid: e.group_id,
+                gname,
+                topN,
+                rankType,
+                rankTitle,
+                config: this.config,
+                renderScale: effectiveScale
+            });
             if (img) {
                 await e.reply(img, true);
                 this.recallMsg(tempMsgId, e);

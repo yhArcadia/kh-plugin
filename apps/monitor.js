@@ -21,6 +21,7 @@ import { beginReplyTracking } from '../utils/kh-message-tracker.js';
 import { isGroupAllowed } from '../utils/group-policy.js';
 import { statsDbPath } from '../components/paths.js';
 import { registerMessageStats } from '../services/message-stats/listener.js';
+import { renderHistory } from '../services/history-renderer.js';
 
 const MONITOR_LISTENER_KEY = Symbol.for('kh-plugin.monitor.message-group-listener');
 
@@ -158,7 +159,18 @@ export class Monitor extends BaseApp {
                 try {
                     let isShowTimeline = config.maxNotifyRenderLength > 2;
                     if (history.length == 2) isShowTimeline = false
-                    const img = await this.imgRender(e, gid, gname, member, inquirer, history, config.maxNotifyRenderLength, isShowTimeline);
+                    const img = await renderHistory({
+                        e,
+                        groupId: gid,
+                        gname,
+                        member,
+                        inquirer,
+                        fullHistory: history,
+                        renderLimit: config.maxNotifyRenderLength,
+                        showTimeline: isShowTimeline,
+                        redis,
+                        config: this.config
+                    });
                     if (img) {
                         const msg = `检测到 ${displayName} 的${changeStr}已更新：`;
                         await e.reply([msg, img]);
