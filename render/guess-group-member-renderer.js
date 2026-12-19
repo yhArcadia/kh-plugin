@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-08-28 23:27:07
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-18 23:35:11
+ * @LastEditTime: 2026-12-19 17:41:25
  * @FilePath: /kh-plugin/render/guess-group-member-renderer.js
  * @Description: 渲染猜群员的图片
  * 
@@ -57,43 +57,10 @@ async function buildMosaicPipeline(sharp, avatar, blocks = 10) {
     .blur(1.5)
 }
 
-async function buildMosaicRaw(sharp, avatar, blocks = 10) {
-  return (await buildMosaicPipeline(sharp, avatar, blocks))
-    .png()
-    .toBuffer()
-}
-
 export async function renderMosaic(game, blocks = 10) {
   const sharp = await getSharp()
   return (await buildMosaicPipeline(sharp, game.avatar, blocks))
     .webp({ quality: 90 })
-    .toBuffer()
-}
-
-export async function renderCropWithMosaic(game, blocks = 10) {
-  const sharp = await getSharp()
-  const [cropPng, mosaicPng] = await Promise.all([
-    sharp(game.avatar)
-      .pipelineColourspace('srgb')
-      .extract(cropBounds(game))
-      .resize(360, 360, { fit: 'fill', withoutEnlargement: false })
-      .png()
-      .toBuffer(),
-    buildMosaicRaw(sharp, game.avatar, blocks)
-  ])
-  return sharp({
-    create: {
-      width: 732,
-      height: 360,
-      channels: 4,
-      background: { r: 31, g: 35, b: 41, alpha: 1 }
-    }
-  })
-    .composite([
-      { input: cropPng, left: 0, top: 0 },
-      { input: mosaicPng, left: 372, top: 0 }
-    ])
-    .webp({ quality: 92 })
     .toBuffer()
 }
 

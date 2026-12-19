@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-12-18 23:30:50
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-18 23:35:37
+ * @LastEditTime: 2026-12-19 17:41:32
  * @FilePath: /kh-plugin/services/guess-member-hints.js
  * @Description: 
  * 
@@ -403,8 +403,8 @@ export async function buildHintPlan({
   const rawSteps = [
     { parts: step1Parts, withMosaic: false },
     { parts: step2Parts, withMosaic: false },
-    { parts: step3Parts, withMosaic: true },
-    { parts: step4Parts, withMosaic: false },
+    { parts: step3Parts, withMosaic: false },
+    { parts: step4Parts, withMosaic: true },
     { parts: step5Parts, withMosaic: false }
   ]
 

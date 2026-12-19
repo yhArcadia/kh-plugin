@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-08-28 22:07:05
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-19 17:30:49
+ * @LastEditTime: 2026-12-19 17:41:17
  * @FilePath: /kh-plugin/apps/guess-group-member.js
  * @Description: 
  * 
@@ -33,7 +33,7 @@ import { decodeRedisUid } from '../utils/uid-encoder.js'
 import { log } from '../utils/logger.js'
 import {
   renderCrop,
-  renderCropWithMosaic,
+  renderMosaic,
   renderReveal,
   describeAvatarColor,
   cropBounds,
@@ -521,8 +521,12 @@ export class GuessGroupMember extends plugin {
     const stepIndex = isNowFull ? MAX_HINTS - 1 : Math.min(game.hints - 1, MAX_HINTS - 1)
     const step = game.hintPlan[stepIndex] || { text: '', withMosaic: false }
     const useMosaic = Boolean(step.withMosaic && !isNowFull)
-    const imgBuf = useMosaic ? await renderCropWithMosaic(game) : await renderCrop(game)
-    game.shownImages = [...(game.shownImages || []), imgBuf]
+    const cropBuf = await renderCrop(game)
+    const newImages = [cropBuf]
+    if (useMosaic) {
+      newImages.push(await renderMosaic(game))
+    }
+    game.shownImages = [...(game.shownImages || []), ...newImages]
 
     const parts = []
     if (useMosaic) parts.push('附打码头像')
