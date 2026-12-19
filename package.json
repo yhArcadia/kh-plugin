@@ -5,6 +5,9 @@
   "type": "module",
   "main": "index.js",
   "exports": "./index.js",
+  "scripts": {
+    "test": "node --test --test-force-exit tests/*.test.js"
+  },
   "files": [
     "apps",
     "components",
