@@ -2,15 +2,15 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-08-08 20:15:20
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-14 21:25:42
+ * @LastEditTime: 2026-12-19 21:37:12
  * @FilePath: /kh-plugin/components/base-app.js
  * @Description: 
  * 
  * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
  */
 
-import { rankRender } from '../render/rank-renderer.js';
-import { renderHistory } from '../render/history-renderer.js';
+import { rankRender } from '../services/ranking/renderer.js';
+import { renderHistory } from '../services/history-renderer.js';
 import { config, getBot } from './runtime.js';
 import { log } from '../utils/logger.js';
 import { beginReplyTracking } from '../utils/kh-message-tracker.js';

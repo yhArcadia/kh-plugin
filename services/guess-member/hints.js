@@ -2,15 +2,15 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-12-18 23:30:50
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-19 17:41:32
- * @FilePath: /kh-plugin/services/guess-member-hints.js
+ * @LastEditTime: 2026-12-19 21:38:18
+ * @FilePath: /kh-plugin/services/guess-member/hints.js
  * @Description: 
  * 
  * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
  */
 
-import { notBotSql } from './message-stats/bots.js'
-import { canWordCloud, buildWordCloud } from './message-stats/wordcloud.js'
+import { notBotSql } from '../message-stats/bots.js'
+import { canWordCloud, buildWordCloud } from '../message-stats/wordcloud.js'
 
 export const MAX_HINTS = 5
 

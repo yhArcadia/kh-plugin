@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-09-03 22:39:10
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-18 00:32:28
+ * @LastEditTime: 2026-12-19 21:37:06
  * @FilePath: /kh-plugin/apps/ranking.js
  * @Description: 群员排行
  * 
@@ -50,7 +50,7 @@ import {
     computeVeteranScore,
     computeSilenceScore,
     computeQqScore
-} from '../components/rank-scores.js';
+} from '../services/ranking/scores.js';
 
 const rankCdMap = new Map();
 const RANK_CD_MS = 10_000;

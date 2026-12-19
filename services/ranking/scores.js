@@ -3,7 +3,7 @@
  * @Date: 2026-09-12 15:55:45
  * @LastEditors: 渔火Arcadia
  * @LastEditTime: 2026-09-12 16:33:02
- * @FilePath: /kh-plugin/components/rank-scores.js
+ * @FilePath: /kh-plugin/services/ranking/scores.js
  * @Description: 
  * 
  * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 

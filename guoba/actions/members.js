@@ -2,12 +2,13 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-09-01 19:55:19
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-09-12 15:58:16
+ * @LastEditTime: 2026-12-19 21:37:23
  * @FilePath: /kh-plugin/guoba/actions/members.js
  * @Description: 
  * 
  * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
  */
+
 import { loadConfig } from '../../components/config.js';
 import { scanHistoryKeys, getHistory, batchGetHistory } from '../../components/storage.js';
 import { redisClient, parseKey, normalizeActionArgs } from './helpers.js';
@@ -17,7 +18,7 @@ import {
     computeLoyalScore,
     computeVeteranScore,
     computeSilenceScore
-} from '../../components/rank-scores.js';
+} from '../../services/ranking/scores.js';
 
 export async function members(input = {}) {
   let { groupId, page = 1, pageSize = 30, sortBy } = await normalizeActionArgs(

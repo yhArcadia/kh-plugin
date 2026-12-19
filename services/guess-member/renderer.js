@@ -3,13 +3,13 @@
  * @Date: 2026-08-28 23:27:07
  * @LastEditors: 渔火Arcadia
  * @LastEditTime: 2026-12-19 17:41:25
- * @FilePath: /kh-plugin/render/guess-group-member-renderer.js
+ * @FilePath: /kh-plugin/services/guess-member/renderer.js
  * @Description: 渲染猜群员的图片
  * 
  * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
  */
 
-import { getSharp } from '../utils/sharp-loader.js'
+import { getSharp } from '../../utils/sharp-loader.js'
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value))
 

@@ -2,14 +2,14 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-12-18 20:51:17
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-18 23:35:57
- * @FilePath: /kh-plugin/services/guess-member-pool.js
+ * @LastEditTime: 2026-12-19 21:38:28
+ * @FilePath: /kh-plugin/services/guess-member/pool.js
  * @Description: 
  * 
  * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
  */
 
-import { notBotSql } from './message-stats/bots.js'
+import { notBotSql } from '../message-stats/bots.js'
 
 export const DEFAULT_AVATAR_HEADTIME = 631152000000
 export const STATS_WINDOW_DAYS = 30

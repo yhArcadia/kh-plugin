@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-08-28 22:07:05
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-19 17:41:17
+ * @LastEditTime: 2026-12-19 21:36:53
  * @FilePath: /kh-plugin/apps/guess-group-member.js
  * @Description: 
  * 
@@ -27,8 +27,8 @@ import {
   computeCandidateWeight,
   filterRecentAnswers,
   weightedOrder
-} from '../services/guess-member-pool.js'
-import { MAX_HINTS, buildHintPlan } from '../services/guess-member-hints.js'
+} from '../services/guess-member/pool.js'
+import { MAX_HINTS, buildHintPlan } from '../services/guess-member/hints.js'
 import { decodeRedisUid } from '../utils/uid-encoder.js'
 import { log } from '../utils/logger.js'
 import {
@@ -38,7 +38,7 @@ import {
   describeAvatarColor,
   cropBounds,
   randomCropCenter
-} from '../render/guess-group-member-renderer.js'
+} from '../services/guess-member/renderer.js'
 
 const CANDIDATE_LIMIT = 30
 const INITIAL_CROP_SIDE = 50

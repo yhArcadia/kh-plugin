@@ -2,19 +2,19 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-08-07 00:23:37
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-09-16 20:51:03
- * @FilePath: /kh-plugin/render/rank-renderer.js
+ * @LastEditTime: 2026-12-19 21:38:05
+ * @FilePath: /kh-plugin/services/ranking/renderer.js
  * @Description: 排行榜渲染器
  * 
  * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
  */
 
 import path from 'node:path';
-import puppeteer from '../components/puppeteer.js';
-import { templateDir } from '../components/paths.js';
-import { getPluginVersion } from '../components/version.js';
-import { bodyScale, bundledFontCss } from '../components/render.js';
-import cfg from '../../../lib/config/config.js';
+import puppeteer from '../../components/puppeteer.js';
+import { templateDir } from '../../components/paths.js';
+import { getPluginVersion } from '../../components/version.js';
+import { bodyScale, bundledFontCss } from '../../components/render.js';
+import cfg from '../../../../lib/config/config.js';
 
 const RANK_SUBTITLES = {
     '换头大王': '按换头像次数排行',

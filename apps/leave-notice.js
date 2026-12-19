@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-09-15 16:20:49
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-14 21:23:58
+ * @LastEditTime: 2026-12-19 21:36:57
  * @FilePath: /kh-plugin/apps/leave-notice.js
  * @Description: 
  * 
@@ -10,7 +10,7 @@
  */
 
 import { getHistory } from '../components/storage.js';
-import { renderHistory } from '../render/history-renderer.js';
+import { renderHistory } from '../services/history-renderer.js';
 import { config } from '../components/runtime.js';
 import { getGroupName } from '../utils/group-name.js';
 import { log } from '../utils/logger.js';

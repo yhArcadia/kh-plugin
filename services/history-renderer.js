@@ -2,12 +2,13 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-08-12 18:18:58
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-03 00:29:45
- * @FilePath: /kh-plugin/render/history-renderer.js
+ * @LastEditTime: 2026-12-19 21:37:53
+ * @FilePath: /kh-plugin/services/history-renderer.js
  * @Description: 历史身份渲染组件
  * 
  * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
  */
+
 import fs from 'node:fs';
 import path from 'node:path';
 import template from 'art-template';

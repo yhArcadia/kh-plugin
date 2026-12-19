@@ -9,7 +9,6 @@
     "apps",
     "components",
     "resources",
-    "render",
     "services",
     "utils",
     "config/default_config.yaml",
