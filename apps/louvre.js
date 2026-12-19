@@ -2,19 +2,20 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-10-03 17:08:19
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-10-03 18:53:06
+ * @LastEditTime: 2026-12-19 21:20:57
  * @FilePath: /kh-plugin/apps/louvre.js
  * @Description: 卢浮宫滤镜
  * 
  * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
  */
+
 import { BaseApp } from '../components/base-app.js';
 import { resolveImages, getAvatarUrl } from '../utils/resolve-images.js';
 import { mentionedUserId } from '../utils/message.js';
 import { isDivingGroup } from '../utils/group-policy.js';
-import { parseLouvreOptions } from '../utils/louvre-options.js';
-import { renderLouvre } from '../services/louvre-renderer.js';
-import { LouvreError, louvreErrorReply } from '../utils/louvre-errors.js';
+import { parseLouvreOptions } from '../services/louvre/options.js';
+import { renderLouvre } from '../services/louvre/renderer.js';
+import { LouvreError, louvreErrorReply } from '../services/louvre/errors.js';
 import { log } from '../utils/logger.js';
 
 let running = false;

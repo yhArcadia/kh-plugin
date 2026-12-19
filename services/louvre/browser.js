@@ -2,12 +2,13 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-10-04 17:41:59
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-10-04 17:46:26
- * @FilePath: /kh-plugin/utils/louvre-browser.js
+ * @LastEditTime: 2026-12-19 21:21:31
+ * @FilePath: /kh-plugin/services/louvre/browser.js
  * @Description: 
  * 
  * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
  */
+
 export async function browserFromRenderer(renderer) {
   for (const owner of [renderer, renderer?.puppeteer]) {
     if (!owner) continue;

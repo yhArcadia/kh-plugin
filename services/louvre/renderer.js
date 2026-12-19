@@ -2,24 +2,25 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-10-03 17:09:04
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-10-03 18:40:15
- * @FilePath: /kh-plugin/services/louvre-renderer.js
+ * @LastEditTime: 2026-12-19 21:21:13
+ * @FilePath: /kh-plugin/services/louvre/renderer.js
  * @Description: 
  * 
  * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
  */
+
 import fs from 'node:fs/promises';
-import puppeteer from '../components/puppeteer.js';
+import puppeteer from '../../components/puppeteer.js';
 import fetch from 'node-fetch';
-import { LouvreError } from '../utils/louvre-errors.js';
-import { resolveLouvreBrowser } from '../utils/louvre-browser.js';
+import { LouvreError } from './errors.js';
+import { resolveLouvreBrowser } from './browser.js';
 
 let assets;
 async function loadAssets() {
   if (!assets) assets = Promise.all([
-    fs.readFile(new URL('../resources/louvre/louvre.js', import.meta.url), 'utf8'),
-    fs.readFile(new URL('../resources/louvre/pencil-texture.jpg', import.meta.url)),
-    fs.readFile(new URL('../resources/louvre/kh-logo.png', import.meta.url)),
+    fs.readFile(new URL('../../resources/louvre/louvre.js', import.meta.url), 'utf8'),
+    fs.readFile(new URL('../../resources/louvre/pencil-texture.jpg', import.meta.url)),
+    fs.readFile(new URL('../../resources/louvre/kh-logo.png', import.meta.url)),
   ]).catch(error => { assets = null; throw new LouvreError('ASSETS', '滤镜资源读取失败', error); });
   return assets;
 }
@@ -60,7 +61,7 @@ export async function renderLouvre(imageUrl, options) {
   try {
     const browser = await resolveLouvreBrowser(puppeteer, async () => {
       try {
-        const { default: loader } = await import('../../../lib/renderer/loader.js');
+        const { default: loader } = await import('../../../../lib/renderer/loader.js');
         return loader.getRenderer('puppeteer');
       } catch (error) {
         throw new Error('无法读取框架注册的 Puppeteer 渲染器', { cause: error });
