@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-08-28 22:07:05
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-18 23:49:43
+ * @LastEditTime: 2026-12-19 17:30:49
  * @FilePath: /kh-plugin/apps/guess-group-member.js
  * @Description: 
  * 
@@ -186,7 +186,9 @@ async function createGame(groupId, selfId, memberSet) {
         cropSide,
         initialCropSide: cropSide,
         hints: 0,
-        hintPlan: null
+        hintPlan: null,
+        shownImages: [],
+        shownHints: []
       }
       game.shownBounds = [cropBounds(game)]
       rememberAnswer(groupId, member.userId)
@@ -217,24 +219,48 @@ function prune() {
     if (game.expiresAt <= Date.now()) activeGames.delete(id)
   }
 }
+/** 发送结果中的全部消息 ID：兼容单值与数组 */
+function sentMessageIds(result) {
+  const raw = result?.message_id
+  const list = Array.isArray(raw) ? raw : [raw]
+  return list
+    .filter(id => id !== undefined && id !== null && id !== '')
+    .map(String)
+}
 /** 发送结果中的消息 ID：TRSS 多段发送时可能返回数组 */
 function sentMessageId(result) {
-  const id = result?.message_id
-  return Array.isArray(id) ? id[0] : id
+  return sentMessageIds(result)[0] ?? null
 }
 function saveGame(result, game, groupId) {
-  const messageId = sentMessageId(result)
-  if (messageId === undefined || messageId === null || messageId === '') return false
+  const messageIds = sentMessageIds(result)
+  if (!messageIds.length) return false
   prune()
   activeGames.set(
-    String(messageId),
+    messageIds[0],
     {
       ...game, groupId: String(groupId || ''),
+      messageIds,
       // Miao-Yunzai(icqq / ws-plugin) 的引用只给 seq，留存以便比对
       seq: result?.seq ?? null,
       expiresAt: Date.now() + GAME_TTL_MS
     })
   return true
+}
+async function recallGameMessages(e, game, fallbackId) {
+  const ids = new Set()
+  if (fallbackId !== undefined && fallbackId !== null && fallbackId !== '') {
+    ids.add(String(fallbackId))
+  }
+  const stored = game?.messageIds
+  if (Array.isArray(stored)) {
+    for (const id of stored) {
+      if (id !== undefined && id !== null && id !== '') ids.add(String(id))
+    }
+  }
+  for (const id of ids) {
+    activeGames.delete(id)
+    await recallMessage(e, id)
+  }
 }
 function gameById(id, groupId) {
   if (id === undefined || id === null || id === '') return null
@@ -415,7 +441,9 @@ export class GuessGroupMember extends plugin {
         log.w('[猜群友] 获取群成员列表失败，将不过滤已退群成员', err)
       }
       const game = await createGame(e.group_id, e.self_id, memberSet)
-      const result = await e.reply(segment.image(await renderCrop(game)))
+      const initialBuf = await renderCrop(game)
+      game.shownImages = [initialBuf]
+      const result = await e.reply(segment.image(initialBuf))
       if (!saveGame(result, game, e.group_id))
         log.w('[猜群友] 未取得题图消息 ID')
     } catch (error) {
@@ -449,11 +477,10 @@ export class GuessGroupMember extends plugin {
     if (!game) return false
     if (isDivingGroup(e)) return false
     const oldMessageId = latestMessageForGame(game)
+    const oldEntry = oldMessageId ? activeGames.get(String(oldMessageId)) : game
     await e.reply(['答案是 ', segment.at(game.member.userId), ` ${game.member.nickname}`, segment.image(await renderReveal(game))])
     clearGame(game)
-    if (oldMessageId) {
-      await recallMessage(e, oldMessageId)
-    }
+    await recallGameMessages(e, oldEntry, oldMessageId)
     return true
   }
 
@@ -488,29 +515,39 @@ export class GuessGroupMember extends plugin {
     }
 
     const oldMessageId = latestMessageForGame(game)
+    const oldEntry = oldMessageId ? activeGames.get(String(oldMessageId)) : game
     const isNowFull = growCrop(game)
     game.shownBounds = [...game.shownBounds, cropBounds(game)]
     const stepIndex = isNowFull ? MAX_HINTS - 1 : Math.min(game.hints - 1, MAX_HINTS - 1)
     const step = game.hintPlan[stepIndex] || { text: '', withMosaic: false }
     const useMosaic = Boolean(step.withMosaic && !isNowFull)
     const imgBuf = useMosaic ? await renderCropWithMosaic(game) : await renderCrop(game)
+    game.shownImages = [...(game.shownImages || []), imgBuf]
 
     const parts = []
     if (useMosaic) parts.push('附打码头像')
     if (step.text) parts.push(step.text)
+    const stepText = parts.join(' · ')
+    if (stepText) {
+      game.shownHints = [...(game.shownHints || []), stepText]
+    }
+    const shownHints = game.shownHints || []
     const hintIndex = Math.min(game.hints, MAX_HINTS)
     const suffix = isNowFull ? '（再次回复「提示」或「揭晓」公布答案）' : ''
-    const caption = parts.length
-      ? `💡 提示 ${hintIndex}/${MAX_HINTS}：${parts.join(' · ')}${suffix}`
-      : (suffix ? `💡 提示 ${hintIndex}/${MAX_HINTS}${suffix}` : '')
-    const replyContent = caption ? [segment.image(imgBuf), `\n${caption}`] : segment.image(imgBuf)
+    let caption = ''
+    if (shownHints.length === 1) {
+      caption = `💡 提示 ${hintIndex}/${MAX_HINTS}：${shownHints[0]}${suffix}`
+    } else if (shownHints.length > 1) {
+      caption = `💡 提示 ${hintIndex}/${MAX_HINTS}${suffix}：\n${shownHints.map((line, i) => `${i + 1}. ${line}`).join('\n')}`
+    } else if (suffix) {
+      caption = `💡 提示 ${hintIndex}/${MAX_HINTS}${suffix}`
+    }
+    const imageSegments = game.shownImages.map(buf => segment.image(buf))
+    const replyContent = caption ? [...imageSegments, `\n${caption}`] : imageSegments
 
     const result = await e.reply(replyContent)
     if (saveGame(result, game, e.group_id)) {
-      if (oldMessageId) {
-        activeGames.delete(String(oldMessageId))
-        await recallMessage(e, oldMessageId)
-      }
+      await recallGameMessages(e, oldEntry, oldMessageId)
     } else {
       log.w('[猜群友] 未取得提示图消息 ID')
     }
