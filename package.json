@@ -11,7 +11,9 @@
   "files": [
     "apps",
     "components",
+    "guoba",
     "resources",
+    "scripts",
     "services",
     "utils",
     "config/default_config.yaml",
@@ -25,7 +27,7 @@
     "llms.txt"
   ],
   "engines": {
-    "node": ">=18"
+    "node": ">=22.13"
   },
   "dependencies": {
     "art-template": "^4.13.2",

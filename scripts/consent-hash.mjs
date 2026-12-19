@@ -2,12 +2,12 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-12-19 22:08:13
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-19 22:10:10
+ * @LastEditTime: 2026-12-19 22:14:51
  * @FilePath: /kh-plugin/scripts/consent-hash.mjs
- * @Description:  
- *   用法：
+ * @Description: 计算data/fulltext.txt文本的SHA-256
+ *
+ * 用法（在 kh-plugin 根目录执行）：
  *   node scripts/consent-hash.mjs data/fulltext.txt
- *   Get-Content data/fulltext.txt -Raw | node scripts/consent-hash.mjs
  * 
  * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
  */
