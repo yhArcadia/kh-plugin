@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-08-06 19:58:56
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-19 22:58:36
+ * @LastEditTime: 2026-12-20 01:53:14
  * @FilePath: /kh-plugin/components/render.js
  * @Description: 渲染模板
  * 
@@ -17,8 +17,6 @@ import { templateDir } from './paths.js';
 
 let bundledFontFace = null;
 
-const ROBOTO_UNICODE_RANGE = 'U+0000-024F,U+0250-1DFF,U+1E00-1EFF,U+1F00-1FFF,U+2000-206F,U+20A0-20CF,U+2100-214F';
-const CJK_UNICODE_RANGE = 'U+2190-21FF,U+2E80-2EFF,U+3000-303F,U+3040-30FF,U+3100-312F,U+3130-318F,U+3200-32FF,U+3400-4DBF,U+4E00-9FFF,U+AC00-D7AF,U+F900-FAFF,U+FE10-FE1F,U+FE30-FE4F,U+FF00-FFEF';
 const EMOJI_FONT_SLICES = [
   ['0.woff2', 'U+1f1e6-1f1ff'],
   ['1.woff2', 'U+200d, U+2620, U+26a7, U+fe0f, U+1f308, U+1f38c, U+1f3c1, U+1f3f3-1f3f4, U+1f6a9, U+e0062-e0063, U+e0065, U+e0067, U+e006c, U+e006e, U+e0073-e0074, U+e0077, U+e007f'],
@@ -38,31 +36,33 @@ function bundledFontDir() {
   return path.join(path.dirname(templateDir), 'fonts');
 }
 
-function bundledFontPaths() {
-  const fontDir = bundledFontDir();
-  return [
-    path.join(fontDir, 'NotoSansCJK-Regular.ttc'),
-    path.join(fontDir, 'Roboto-Regular.ttf'),
-    path.join(fontDir, 'Roboto-Medium.ttf')
-  ];
-}
-
 function fontUrl(fontPath) {
   fs.accessSync(fontPath, fs.constants.R_OK);
   return pathToFileURL(fontPath).href;
 }
 
+function loadSliceFaces(dir, family) {
+  const manifestPath = path.join(dir, 'slices.json');
+  const slices = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  return slices.map(([file, unicodeRange]) => {
+    const url = fontUrl(path.join(dir, file));
+    return `@font-face{font-family:"${family}";src:url("${url}") format("woff2");font-weight:100 900;font-style:normal;font-display:block;unicode-range:${unicodeRange};}`;
+  }).join('');
+}
+
 export function bundledFontCss() {
   if (bundledFontFace) return bundledFontFace;
-  const [cjk, latinRegular, latinMedium] = bundledFontPaths().map(fontUrl);
-  const emojiDir = path.join(bundledFontDir(), 'noto-color-emoji-v50');
+  const fontDir = bundledFontDir();
+  const robotoFaces = loadSliceFaces(path.join(fontDir, 'roboto-vf'), 'KHUnified');
+  const cjkFaces = loadSliceFaces(path.join(fontDir, 'noto-sans-sc-vf'), 'KHUnified');
+  const emojiDir = path.join(fontDir, 'noto-color-emoji-v50');
   const emojiFaces = EMOJI_FONT_SLICES.map(([file, unicodeRange]) => {
     const url = fontUrl(path.join(emojiDir, file));
     return `@font-face{font-family:"KHEmoji";src:url("${url}") format("woff2");font-weight:100 900;font-style:normal;font-display:block;unicode-range:${unicodeRange};}`;
   }).join('');
-  const sansStack = '"KHUnified","KHEmoji","Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji","Noto Sans CJK SC",sans-serif';
+  const sansStack = '"KHUnified","KHEmoji","Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji","Noto Sans CJK SC","Noto Sans CJK KR",sans-serif';
   const monoStack = `"SFMono-Regular",Consolas,"Liberation Mono",monospace,${sansStack}`;
-  bundledFontFace = `@font-face{font-family:"KHUnified";src:url("${latinRegular}") format("truetype");font-weight:400;font-style:normal;font-display:block;unicode-range:${ROBOTO_UNICODE_RANGE};}@font-face{font-family:"KHUnified";src:url("${latinMedium}") format("truetype");font-weight:500;font-style:normal;font-display:block;unicode-range:${ROBOTO_UNICODE_RANGE};}@font-face{font-family:"KHUnified";src:url("${cjk}") format("truetype");font-weight:400;font-style:normal;font-display:block;unicode-range:${CJK_UNICODE_RANGE};}${emojiFaces}:root{--kh-font-sans:${sansStack};--kh-font-mono:${monoStack};}body,button,input,select,textarea{font-family:var(--kh-font-sans);}`;
+  bundledFontFace = `${robotoFaces}${cjkFaces}${emojiFaces}:root{--kh-font-sans:${sansStack};--kh-font-mono:${monoStack};}body,button,input,select,textarea{font-family:var(--kh-font-sans);}`;
   return bundledFontFace;
 }
 

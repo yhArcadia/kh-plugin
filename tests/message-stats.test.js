@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-12-15 16:25:14
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-19 23:09:42
+ * @LastEditTime: 2026-12-20 01:56:38
  * @FilePath: /kh-plugin/tests/message-stats.test.js
  * @Description: 
  * 
@@ -147,8 +147,9 @@ test('stats templates inject bundled font CSS', async () => {
   assert.ok(relation.includes('甲 ↔') || relation.includes('甲'), 'stats-relation should render names');
 });
 
-test('bundledFontCss defines KHUnified, KHEmoji, disjoint ranges, and avoids * !important', async () => {
+test('bundledFontCss defines KHUnified VF, KHEmoji, disjoint emoji-free ranges, and avoids * !important', async () => {
   const { bundledFontCss } = await import('../components/render.js');
+  const { fileURLToPath: toPath } = await import('node:url');
   const css = bundledFontCss();
 
   assert.ok(css.includes('font-family:"KHUnified"'), 'should define KHUnified');
@@ -169,29 +170,46 @@ test('bundledFontCss defines KHUnified, KHEmoji, disjoint ranges, and avoids * !
   assert.ok(idxNotoCjk > idxNotoEmoji, 'Noto Sans CJK SC should come after emoji fonts');
 
   const faces = [...css.matchAll(/@font-face\{[^}]+\}/g)].map(m => m[0]);
-  const robotoFace = faces.find(f => f.includes('Roboto-Regular.ttf'));
-  const cjkFace = faces.find(f => f.includes('NotoSansCJK-Regular.ttc'));
-  assert.ok(robotoFace && cjkFace, 'should include Roboto and CJK @font-face rules');
+  const robotoFaces = faces.filter(f => f.includes('/roboto-vf/'));
+  const cjkFaces = faces.filter(f => f.includes('/noto-sans-sc-vf/'));
+  const emojiFaces = faces.filter(f => f.includes('/noto-color-emoji-v50/'));
+  assert.ok(robotoFaces.length >= 7, 'should include roboto-vf WOFF2 faces');
+  assert.ok(cjkFaces.length >= 50, 'should include noto-sans-sc-vf WOFF2 faces');
+  assert.equal(emojiFaces.length, 11, 'should include 11 noto-color-emoji-v50 WOFF2 faces');
 
-  const parseRanges = face => {
+  for (const face of faces) {
+    assert.ok(face.includes('font-weight:100 900'), 'all VF/emoji faces should span weights 100-900');
+    assert.ok(face.includes('font-display:block'), 'all faces should use font-display:block');
+    const urlMatch = face.match(/url\("(file:\/\/[^"]+)"\)/);
+    assert.ok(urlMatch, 'face should reference a file:// URL');
+    assert.ok(fs.existsSync(toPath(urlMatch[1])), `font file should exist: ${urlMatch[1]}`);
+  }
+
+  const parseCodepoints = face => {
     const m = face.match(/unicode-range:([^;]+);/);
     assert.ok(m, 'face should have unicode-range');
-    return m[1].split(',').map(part => {
+    const out = [];
+    for (const part of m[1].split(',')) {
       const clean = part.trim().replace(/^U\+/i, '');
       const [start, end = start] = clean.split('-');
-      return [parseInt(start, 16), parseInt(end, 16)];
-    });
-  };
-  const robotoRanges = parseRanges(robotoFace);
-  const cjkRanges = parseRanges(cjkFace);
-  for (const [rs, re] of robotoRanges) {
-    for (const [cs, ce] of cjkRanges) {
-      assert.ok(re < cs || ce < rs, `Roboto range ${rs.toString(16)}-${re.toString(16)} overlaps CJK range ${cs.toString(16)}-${ce.toString(16)}`);
+      const a = parseInt(start, 16);
+      const b = parseInt(end, 16);
+      for (let cp = a; cp <= b; cp++) out.push(cp);
     }
+    return out;
+  };
+  const robotoSet = new Set();
+  for (const f of robotoFaces) for (const cp of parseCodepoints(f)) robotoSet.add(cp);
+  const cjkSet = new Set();
+  for (const f of cjkFaces) for (const cp of parseCodepoints(f)) cjkSet.add(cp);
+
+  const emojiPresRe = /\p{Emoji_Presentation}/u;
+  for (const cp of robotoSet) {
+    assert.ok(!cjkSet.has(cp), `codepoint U+${cp.toString(16)} overlaps between roboto-vf and noto-sans-sc-vf`);
+    assert.ok(cp < 0x1F000 && !emojiPresRe.test(String.fromCodePoint(cp)), `emoji U+${cp.toString(16)} leaked into roboto-vf`);
   }
-  const cjkRangeText = cjkFace.match(/unicode-range:([^;]+);/)[1];
-  for (const expected of ['U+FF00-FFEF', 'U+FE10-FE1F', 'U+FE30-FE4F', 'U+AC00-D7AF']) {
-    assert.ok(cjkRangeText.includes(expected), `CJK unicode-range should include ${expected}`);
+  for (const cp of cjkSet) {
+    assert.ok(cp < 0x1F000 && !emojiPresRe.test(String.fromCodePoint(cp)), `emoji U+${cp.toString(16)} leaked into noto-sans-sc-vf`);
   }
 
   const root = fileURLToPath(new URL('../resources/template/', import.meta.url));

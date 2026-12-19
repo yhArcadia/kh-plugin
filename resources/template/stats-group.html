@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-12-13 01:23:12
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-19 23:06:47
+ * @LastEditTime: 2026-12-20 01:54:05
  * @FilePath: /kh-plugin/resources/template/stats-group.html
  * @Description: 
  * 
@@ -1261,10 +1261,11 @@
   }
 
   if (document.fonts && document.fonts.load) {
+    const sampleText = words.map(w => w.word).join('') || '词云';
     Promise.all([
-      document.fonts.load('600 16px KHUnified'),
-      document.fonts.load('800 40px KHUnified'),
-      document.fonts.load('400 16px KHEmoji')
+      document.fonts.load('600 16px KHUnified', sampleText),
+      document.fonts.load('800 40px KHUnified', sampleText),
+      document.fonts.load('400 16px KHEmoji', sampleText)
     ])
       .then(() => document.fonts.ready).then(() => renderDenseWordCloud(canvas, words)).catch(() => renderDenseWordCloud(canvas, words));
   } else renderDenseWordCloud(canvas, words);
