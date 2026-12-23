@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-12-23 16:08:53
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-23 16:33:51
+ * @LastEditTime: 2026-12-23 18:56:56
  * @FilePath: /kh-plugin/guoba/schemas/tab-poke.js
  * @Description: 
  * 
@@ -58,7 +58,7 @@ export default [
     label: labels.pokeRecallSeconds,
     component: 'InputNumber',
     componentProps: { min: 0, max: 120, precision: 0 },
-    bottomHelpMessage: '发出记录图后延迟多少秒自动撤回，最大 120 秒；0 表示不撤回。'
+    bottomHelpMessage: '发出记录图后延迟多少秒自动撤回，最大 120 秒；0 表示不撤回。图片成功撤回后会立即解除被拍者的冷却（拍人者冷却保留）。'
   },
 
   { component: 'Divider', label: '冷却' },
@@ -67,13 +67,13 @@ export default [
     label: labels.pokeCooldownSeconds,
     component: 'InputNumber',
     componentProps: { min: 0, max: 3600, precision: 0 },
-    bottomHelpMessage: '拍一拍成功后，被拍者在此时长内不会再次出图（还需同时满足下面的消息数）；拍人者在此时长内拍任何人都不处理。0 表示不检查时间。'
+    bottomHelpMessage: '拍一拍成功后，被拍者在此时长内不会再次出图（还需同时满足下面的消息数）；拍人者在此时长内拍任何人都不处理。若记录图被成功自动撤回，被拍者冷却立即解除（拍人者冷却仍保留）。0 表示不检查时间。'
   },
   {
     field: 'pokeCooldownMessages',
     label: labels.pokeCooldownMessages,
     component: 'InputNumber',
     componentProps: { min: 0, max: 500, precision: 0 },
-    bottomHelpMessage: '拍一拍成功后，被拍者需要等到群内再出现超过此数量的新消息（按 message_id 去重）才能再次出图；0 表示不检查消息数。'
+    bottomHelpMessage: '拍一拍成功后，被拍者需要等到群内再出现超过此数量的新消息（按 message_id 去重）才能再次出图；图片被成功自动撤回后则不再要求消息数。0 表示不检查消息数。'
   }
 ];

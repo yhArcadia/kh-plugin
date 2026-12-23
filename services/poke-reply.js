@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-12-23 16:08:53
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-23 16:36:18
+ * @LastEditTime: 2026-12-23 18:56:30
  * @FilePath: /kh-plugin/services/poke-reply.js
  * @Description: 
  * 
@@ -13,7 +13,7 @@ import { config } from '../components/runtime.js';
 import { getHistoryDetailed } from '../components/storage.js';
 import { isGroupAllowed } from '../utils/group-policy.js';
 import { getGroupName } from '../utils/group-name.js';
-import { extractMessageIds } from '../utils/kh-message-tracker.js';
+import { extractMessageIds, recallTrackedMessage } from '../utils/kh-message-tracker.js';
 import { log } from '../utils/logger.js';
 import { createPokeState, isPokeGroupEligible, selectPokeHistory } from './poke-logic.js';
 import { renderHistory } from './history-renderer.js';
@@ -40,15 +40,18 @@ function recallDelaySeconds() {
   return Math.min(120, Math.floor(seconds));
 }
 
-function scheduleRecall(target, messageId, seconds) {
+function scheduleRecall(target, messageId, seconds, onRecalled) {
   const timer = setTimeout(async () => {
     try {
-      if (typeof target?.group?.recallMsg === 'function') {
-        await target.group.recallMsg(messageId);
-      } else if (typeof target?.bot?.sendApi === 'function') {
-        await target.bot.sendApi('delete_msg', { message_id: messageId });
-      } else {
-        throw new Error('没有可用的撤回接口');
+      const recalled = await recallTrackedMessage(target, messageId);
+      if (!recalled) {
+        log.w(`拍一拍记录图自动撤回失败（message_id=${messageId}），被拍者冷却保持不变`);
+        return;
+      }
+      try {
+        onRecalled?.();
+      } catch (err) {
+        log.w(`拍一拍撤回后解除冷却失败（message_id=${messageId}）：${err?.message || err}`);
       }
     } catch (err) {
       log.w(`拍一拍记录图自动撤回失败（message_id=${messageId}）：${err?.message || err}`);
@@ -93,7 +96,7 @@ export async function handlePokeEvent(event) {
   // 读取历史期间配置可能被修改，出图前再确认一次。
   if (!isPokeGroupEligible(gid, config, isGroupAllowed)) return false;
 
-  const reserved = pokeState.tryReserve({
+  const reservationToken = pokeState.tryReserve({
     gid,
     poker,
     target,
@@ -101,7 +104,7 @@ export async function handlePokeEvent(event) {
     cooldownSeconds: config.pokeCooldownSeconds,
     cooldownMessages: config.pokeCooldownMessages
   });
-  if (!reserved) return false;
+  if (!reservationToken) return false;
 
   let img;
   try {
@@ -145,8 +148,16 @@ export async function handlePokeEvent(event) {
     if (ids.length === 0 && (typeof result === 'number' || typeof result === 'string') && /^-?\d+$/.test(String(result))) {
       ids.push(String(result));
     }
-    if (ids.length > 0) scheduleRecall(event, ids[0], seconds);
-    else log.w(`拍一拍记录图已发送，但未能获取 message_id，无法自动撤回（群 ${gid} 用户 ${target}）`);
+    if (ids.length > 0) {
+      scheduleRecall(event, ids[0], seconds, () => {
+        // 只有还是该目标最新的那张图成功撤回，才解除被拍者冷却；拍人者冷却不动。
+        if (pokeState.markRecalled({ gid, target, token: reservationToken })) {
+          log.d(`拍一拍记录图已成功撤回，解除被拍者冷却：群 ${gid} 用户 ${target}`);
+        }
+      });
+    } else {
+      log.w(`拍一拍记录图已发送，但未能获取 message_id，无法自动撤回（群 ${gid} 用户 ${target}）`);
+    }
   }
   return true;
 }

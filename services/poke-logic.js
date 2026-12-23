@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-12-23 16:08:53
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-23 16:36:02
+ * @LastEditTime: 2026-12-23 18:56:11
  * @FilePath: /kh-plugin/services/poke-logic.js
  * @Description: 
  * 
@@ -52,10 +52,11 @@ export function isPokeGroupEligible(gid, config, isGroupAllowed) {
 export function createPokeState() {
   /** gid -> { seq, seen:Set<string>, order:string[] } */
   const groups = new Map();
-  /** `${gid}:${targetUid}` -> { at, seq } */
+  /** `${gid}:${targetUid}` -> { at, seq, token } */
   const targetCooldowns = new Map();
   /** `${gid}:${pokerUid}` -> at */
   const pokerCooldowns = new Map();
+  let tokenSeq = 0;
 
   function groupState(gid) {
     let state = groups.get(gid);
@@ -88,15 +89,15 @@ export function createPokeState() {
   }
 
   /**
-   * 原子地检查并占用两把冷却。只有此方法返回 true 才应继续渲染/发送。
-   * 被任一冷却拦截时不会修改任何状态。
+   * 原子地检查并占用两把冷却。返回本次出图的 token（正整数）才应继续渲染/发送；
+   * 被任一冷却拦截时返回 0，且不会修改任何状态。
    */
   function tryReserve({ gid, poker, target, now = Date.now(), cooldownSeconds = 30, cooldownMessages = 10 }) {
     const groupId = Number(gid);
     const pokerUid = Number(poker);
     const targetUid = Number(target);
-    if (![groupId, pokerUid, targetUid].every(Number.isSafeInteger)) return false;
-    if (groupId <= 0 || pokerUid <= 0 || targetUid <= 0) return false;
+    if (![groupId, pokerUid, targetUid].every(Number.isSafeInteger)) return 0;
+    if (groupId <= 0 || pokerUid <= 0 || targetUid <= 0) return 0;
 
     const cooldownMs = Math.max(0, Number(cooldownSeconds) || 0) * 1000;
     const minMessages = Math.max(0, Number(cooldownMessages) || 0);
@@ -108,13 +109,14 @@ export function createPokeState() {
     if (targetCd) {
       const timeOk = cooldownMs <= 0 || now - targetCd.at > cooldownMs;
       const messagesOk = minMessages <= 0 || seq - targetCd.seq > minMessages;
-      if (!timeOk || !messagesOk) return false;
+      if (!timeOk || !messagesOk) return 0;
     }
 
     const pokerAt = pokerCooldowns.get(pokerKey);
-    if (pokerAt !== undefined && cooldownMs > 0 && now - pokerAt <= cooldownMs) return false;
+    if (pokerAt !== undefined && cooldownMs > 0 && now - pokerAt <= cooldownMs) return 0;
 
-    targetCooldowns.set(targetKey, { at: now, seq });
+    const token = ++tokenSeq;
+    targetCooldowns.set(targetKey, { at: now, seq, token });
     pokerCooldowns.set(pokerKey, now);
 
     // 拍人者冷却只与时间有关，可安全清理早已过期的记录；被拍者记录不按时间清理（群很安静时仍需满足消息数）。
@@ -124,6 +126,18 @@ export function createPokeState() {
         if (at < cutoff) pokerCooldowns.delete(key);
       }
     }
+    return token;
+  }
+
+  /**
+   * 该目标最新出图被成功撤回后，解除其被拍者冷却。
+   * token 必须仍是该目标当前最新的出图；旧图的撤回不影响更新的一张。
+   */
+  function markRecalled({ gid, target, token }) {
+    const targetKey = `${Number(gid)}:${Number(target)}`;
+    const current = targetCooldowns.get(targetKey);
+    if (!current || current.token !== token) return false;
+    targetCooldowns.delete(targetKey);
     return true;
   }
 
@@ -131,7 +145,8 @@ export function createPokeState() {
     groups.clear();
     targetCooldowns.clear();
     pokerCooldowns.clear();
+    tokenSeq = 0;
   }
 
-  return { trackMessage, messageCount, tryReserve, reset };
+  return { trackMessage, messageCount, tryReserve, markRecalled, reset };
 }

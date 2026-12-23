@@ -115,6 +115,7 @@ pokeRenderScale: 100
 pokeRecallSeconds: 60
 # 冷却：同一被拍者需同时满足「距上次出图超过 N 秒」且「之后本群消息超过 M 条」才允许再次出图；
 #       同一拍人者需满足「距上次出图超过 N 秒」才能再拍任何人。
+#       若自动撤回成功，会立即解除该被拍者的冷却（不再要求消息数）；撤回失败或未开启自动撤回则仍按上述规则。
 # N 为 0 表示不检查时间；M 为 0 表示不检查消息数。
 pokeCooldownSeconds: 30
 pokeCooldownMessages: 10
