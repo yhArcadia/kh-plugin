@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-08-12 18:18:58
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-23 16:35:53
+ * @LastEditTime: 2026-12-23 16:48:10
  * @FilePath: /kh-plugin/services/history-renderer.js
  * @Description: 历史身份渲染组件
  * 
@@ -38,7 +38,7 @@ const TIMELINE_WIDTH_PX = 617;
    * @param {Object} redis - Redis客户端
    * @param {Object} config - 配置对象
    * @param {number} [commonGroupCount=1] - 共同群数量（含当前群）
-   * @param {number[]|null} [historyIndices=null] - 仅渲染指定下标的记录（按时间正序，下标基于 fullHistory）
+   * @param {number[]|null} [historyIndices=null] - 仅渲染指定下标的记录（按时间正序，下标基于 fullHistory）；被跳过的区间会插入说明条数的系统消息
    * @param {boolean} [includeSystemMessages=true] - 是否包含入群/最后发言/共同群/备注等系统消息
    * @param {string|null} [saveId=null] - 临时 HTML 文件名，缺省为 `${groupId}_${targetUid}`
    */
@@ -213,9 +213,22 @@ export async function renderHistory({
         ? await loadActivityBins(groupId, targetUid, firstRecordTime, currentTimestamp, TIMELINE_WIDTH_PX)
         : null;
     const historyStack = []
+    const displayStack = []
 
     for (let i = 0; i < entries.length; i++) {
         const { index: recordIndex, record } = entries[i];
+        if (customSelection) {
+            const previousIndex = i > 0 ? entries[i - 1].index : -1;
+            const gapBefore = recordIndex - previousIndex - 1;
+            if (gapBefore > 0) {
+                displayStack.push({
+                    content: i > 0
+                        ? `中间 ${gapBefore} 条记录未展示`
+                        : `前面 ${gapBefore} 条记录未展示`,
+                    isSystemMessage: true
+                });
+            }
+        }
 
         // 获取头像 base64
         let avatarBase64 = defaultAvatarBase64;
@@ -322,7 +335,7 @@ export async function renderHistory({
         finalContent += `<span class="record-index">#${recordIndex + 1}</span>`;
 
 
-        historyStack.push({
+        const historyItem = {
             avatar: avatarBase64,
             nickname: displayName,
             title: recordTitle,
@@ -331,7 +344,19 @@ export async function renderHistory({
             badgeTextColor: badgeTextColor,
             content: finalContent,
             isSystemMessage: false
-        });
+        };
+        historyStack.push(historyItem);
+        displayStack.push(historyItem);
+    }
+
+    if (customSelection && entries.length > 0) {
+        const trailing = allHistory.length - 1 - entries[entries.length - 1].index;
+        if (trailing > 0) {
+            displayStack.push({
+                content: `后面 ${trailing} 条记录未展示`,
+                isSystemMessage: true
+            });
+        }
     }
 
     const reverseHistoryThreshold = Number.isFinite(
@@ -342,8 +367,8 @@ export async function renderHistory({
 
     processedHistory.push(
         ...(historyStack.length > reverseHistoryThreshold
-            ? [...historyStack].reverse()
-            : historyStack)
+            ? [...displayStack].reverse()
+            : displayStack)
     );
 
     // 七、备注
