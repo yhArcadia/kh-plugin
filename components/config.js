@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-08-12 18:26:02
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-23 19:41:51
+ * @LastEditTime: 2026-12-23 22:27:42
  * @FilePath: /kh-plugin/components/config.js
  * @Description: 配置文件管理
  * 
@@ -92,7 +92,7 @@ export const defaultConfig = Object.freeze({
   wordcloudRankLimit: 20,
   rankLimit: 50,
   renderScale: 120,
-  pokeEnabled: true,
+  pokeEnabled: false,
   pokeGroups: [],
   pokeEarliestCount: 2,
   pokeLatestCount: 3,

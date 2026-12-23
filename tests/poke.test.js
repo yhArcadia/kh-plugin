@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-12-23 16:08:53
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-23 19:42:49
+ * @LastEditTime: 2026-12-23 22:28:45
  * @FilePath: /kh-plugin/tests/poke.test.js
  * @Description: 拍一拍筛选、冷却、回滚与事件处理单元测试
  * 
@@ -28,7 +28,7 @@ const cd = { cooldownSeconds: 30, cooldownMessages: 10 };
 const t0 = 1_000_000;
 
 test('拍一拍默认配置', () => {
-  assert.equal(defaultConfig.pokeEnabled, true);
+  assert.equal(defaultConfig.pokeEnabled, false);
   assert.deepEqual(defaultConfig.pokeGroups, []);
   assert.equal(defaultConfig.pokeEarliestCount, 2);
   assert.equal(defaultConfig.pokeLatestCount, 3);
@@ -64,8 +64,9 @@ test('选记录：条数为 0 时返回空', () => {
 });
 
 test('群资格：总开关、群列表、潜水群与既有群策略', () => {
-  const cfg = patch => ({ ...defaultConfig, ...patch });
+  const cfg = patch => ({ ...defaultConfig, pokeEnabled: true, ...patch });
   const allow = () => true;
+  assert.equal(isPokeGroupEligible(100, defaultConfig, allow), false);
   assert.equal(isPokeGroupEligible(100, cfg(), allow), true);
   assert.equal(isPokeGroupEligible(100, cfg({ pokeEnabled: false }), allow), false);
   assert.equal(isPokeGroupEligible(100, cfg({ pokeGroups: [200] }), allow), false);
@@ -206,7 +207,7 @@ function makeDeps(patch = {}) {
     recorded,
     state,
     deps: {
-      config: { ...defaultConfig, pokeRecallSeconds: 0 },
+      config: { ...defaultConfig, pokeEnabled: true, pokeRecallSeconds: 0 },
       state,
       isGroupAllowed: () => true,
       getGroupName: () => '测试群',
@@ -221,7 +222,7 @@ function makeDeps(patch = {}) {
 
 test('handlePokeEvent：允许自拍、跳过黑名单被拍者、成功发送后记录消息用于手动撤回', async () => {
   const { deps, recorded } = makeDeps({
-    config: { ...defaultConfig, pokeRecallSeconds: 0, userBlacklist: [33333] }
+    config: { ...defaultConfig, pokeEnabled: true, pokeRecallSeconds: 0, userBlacklist: [33333] }
   });
 
   // 被拍者在黑名单中 → 跳过

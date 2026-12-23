@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-12-23 16:08:53
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-23 19:30:00
+ * @LastEditTime: 2026-12-23 22:28:19
  * @FilePath: /kh-plugin/services/poke/reply.js
  * @Description: 群拍一拍旁听与轻量身份记录出图
  * 
@@ -26,7 +26,7 @@ import {
   selectPokeHistory
 } from './logic.js';
 
-const LISTENER_KEY = Symbol.for('kh-plugin.poke.listener');
+const MESSAGE_LISTENER_KEY = Symbol.for('kh-plugin.poke.message-counter');
 const pokeState = createPokeState();
 
 let cachedRenderHistory = null;
@@ -204,18 +204,16 @@ export async function handlePokeEvent(event, deps = {}) {
 }
 
 /**
- * 在 kh 插件加载时注册旁听监听。重复调用（Yunzai 会实例化两次插件类）只注册一次。
+ * 仅注册群消息计数监听（供被拍者冷却消息数统计使用，不会发送任何消息）。
+ * 拍一拍事件本身由 apps/poke.js 通过标准插件 accept 处理。
  */
-export function registerPokeListener(bot) {
+export function registerPokeMessageCounter(bot) {
+  if (globalThis[MESSAGE_LISTENER_KEY]) return true;
   if (!bot || typeof bot.on !== 'function') {
-    log.w('拍一拍监听注册失败：Bot.on 不可用');
+    log.w('拍一拍消息计数监听注册失败：Bot.on 不可用');
     return false;
   }
-  if (globalThis[LISTENER_KEY]) return true;
 
-  const onPoke = event => {
-    handlePokeEvent(event).catch(err => log.w(`拍一拍处理异常：${err?.message || err}`));
-  };
   const onMessage = event => {
     try {
       if (!runtimeConfig.pokeEnabled) return;
@@ -228,10 +226,9 @@ export function registerPokeListener(bot) {
     }
   };
 
-  bot.on('notice.group.poke', onPoke);
   bot.on('message.group', onMessage);
-  globalThis[LISTENER_KEY] = true;
-  log.i('已注册拍一拍监听');
+  globalThis[MESSAGE_LISTENER_KEY] = true;
+  log.i('已注册拍一拍群消息计数监听');
   return true;
 }
 

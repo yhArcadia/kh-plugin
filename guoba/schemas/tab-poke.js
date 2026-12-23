@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-12-23 16:08:53
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-23 19:42:10
+ * @LastEditTime: 2026-12-23 22:28:05
  * @FilePath: /kh-plugin/guoba/schemas/tab-poke.js
  * @Description: 
  * 
@@ -18,8 +18,8 @@ export default [
     field: 'pokeEnabled',
     label: labels.pokeEnabled,
     component: 'Switch',
-    componentProps: { defaultValue: true },
-    bottomHelpMessage: '开启后，群内有人拍一拍他人时，轻量发出一张被拍者最早/最近的身份记录图。'
+    componentProps: { defaultValue: false },
+    bottomHelpMessage: '默认关闭。开启后，群内有人拍一拍他人时，轻量发出一张被拍者最早/最近的身份记录图。'
   },
 
   { component: 'Divider', label: '生效范围' },
