@@ -2,13 +2,13 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-08-12 18:18:58
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-19 23:05:43
+ * @LastEditTime: 2026-12-23 20:07:22
  * @FilePath: /kh-plugin/resources/template/chat.html
  * @Description: 
  * 
  * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
 -->
- 
+
 <!doctype html>
 <html lang="zh-CN">
   <head>
@@ -23,6 +23,7 @@
         box-sizing: border-box;
       }
       body {
+        width: fit-content;
         background-color: #f5f5f5;
         margin: 0;
         padding: 0;
@@ -31,7 +32,7 @@
       }
       .container {
         width: 800px; /* 截图宽度 */
-        margin: 0 auto;
+        margin: 0;
         background-color: #f5f5f5;
       }
       .header {
@@ -218,7 +219,7 @@
     </style>
   </head>
   <body style="{{bodyScale}}">
-    <div class="container">
+    <div id="container" class="container">
       <div class="header">{{groupName}}</div>
       <div class="chat-log">
         {{each history item i}} {{if item.isSystemMessage}}

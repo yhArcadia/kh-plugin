@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-12-15 01:28:45
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-19 23:06:34
+ * @LastEditTime: 2026-12-23 20:08:21
  * @FilePath: /kh-plugin/resources/template/rhythm.html
  * @Description: 群作息榜模板
  * 
@@ -285,7 +285,7 @@
     </style>
   </head>
   <body style="{{bodyScale}}">
-    <div class="container {{if single}}single-wrap{{/if}}">
+    <div id="container" class="container {{if single}}single-wrap{{/if}}">
       <header class="header">
         <p class="eyebrow">kh-plugin · 群作息榜</p>
         <h1 class="title">{{if single && columns.length}}{{columns[0].title}}{{else}}{{title}}{{/if}}</h1>

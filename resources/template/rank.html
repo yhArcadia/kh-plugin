@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-08-12 18:18:58
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-19 23:06:25
+ * @LastEditTime: 2026-12-23 20:08:00
  * @FilePath: /kh-plugin/resources/template/rank.html
  * @Description: 群排行榜模板
  * 
@@ -17,6 +17,7 @@
     <style>
       *, *::before, *::after { box-sizing: border-box; }
       body {
+          width: fit-content;
           margin: 0;
           background: #eef3f8;
           color: #263548;
@@ -25,7 +26,7 @@
       }
       .container {
           width: 800px;
-          margin: 0 auto;
+          margin: 0;
           padding: 22px 24px 24px;
           background: #eef3f8;
       }
@@ -233,7 +234,7 @@
     </style>
   </head>
   <body style="{{bodyScale}}">
-    <div class="container">
+    <div id="container" class="container">
       <header class="header">
         <p class="eyebrow">kh-plugin · 群排行榜</p>
         <h1 class="title">{{title}}</h1>

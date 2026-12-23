@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-08-17 19:28:15
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-19 23:06:16
+ * @LastEditTime: 2026-12-23 20:07:54
  * @FilePath: /kh-plugin/resources/template/profile-avatar.html
  * @Description: 头像时长查询模板
  * 
@@ -19,11 +19,10 @@
     <style>
       *, *::before, *::after { box-sizing: border-box; }
       body {
+        width: fit-content;
         background: #e8eef6;
         margin: 0;
         padding: 16px;
-        display: flex;
-        justify-content: center;
         transform-origin: 0 0;
       }
       .container {
@@ -167,7 +166,7 @@
       }
     </style>
   </head>
-  <body style="{{bodyScale}}">
+  <body id="container" style="{{bodyScale}}">
     <div class="container">
       <div class="header">{{displayTitle}}</div>
 
