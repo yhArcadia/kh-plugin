@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-08-12 18:26:02
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-23 16:31:59
+ * @LastEditTime: 2026-12-23 19:41:51
  * @FilePath: /kh-plugin/components/config.js
  * @Description: 配置文件管理
  * 
@@ -210,6 +210,7 @@ function normalize(raw = {}, fallbacks = defaultConfig) {
         : [...new Set(value.map(Number).filter(Number.isFinite))];
       if (field === 'pokeGroups') value = value.filter(id => Number.isSafeInteger(id) && id > 0);
     }
+    if (field === 'pokeEnabled') value = Boolean(value);
     if (field === 'updateSchedule' || field === 'orphanScanSchedule' || field === 'htmlCacheCleanSchedule') value = String(value || fallback).trim();
     if (field === 'notifyRules') value = normalizeNotifyRules(value);
     out[field] = value;

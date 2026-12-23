@@ -2,15 +2,15 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-12-23 16:08:53
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-23 16:31:44
+ * @LastEditTime: 2026-12-23 19:41:44
  * @FilePath: /kh-plugin/apps/poke.js
- * @Description: 
+ * @Description: 群拍一拍旁听入口
  * 
  * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
  */
 
 import { BaseApp } from '../components/base-app.js';
-import { registerPokeListener } from '../services/poke-reply.js';
+import { registerPokeListener } from '../services/poke/reply.js';
 
 export class KhPoke extends BaseApp {
   constructor() {
@@ -20,6 +20,12 @@ export class KhPoke extends BaseApp {
       priority: 6000,
       rule: []
     });
-    registerPokeListener(this.Bot || globalThis.Bot);
+    // 使用 Bot.on 旁听
+    if (!registerPokeListener(this.Bot || globalThis.Bot)) {
+      const retry = setTimeout(() => {
+        registerPokeListener(this.Bot || globalThis.Bot);
+      }, 5000);
+      retry.unref?.();
+    }
   }
 }

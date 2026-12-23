@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-08-12 18:18:58
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-23 16:48:10
+ * @LastEditTime: 2026-12-23 19:42:15
  * @FilePath: /kh-plugin/services/history-renderer.js
  * @Description: 历史身份渲染组件
  * 
@@ -11,7 +11,6 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import template from 'art-template';
 import moment from 'moment';
 import puppeteer from '../components/puppeteer.js';
 import { templateDir, resolveHeadPath, statsDbPath } from '../components/paths.js';
@@ -215,6 +214,13 @@ export async function renderHistory({
     const historyStack = []
     const displayStack = []
 
+    const reverseHistoryThreshold = Number.isFinite(
+        Number(config.reverseHistoryThreshold)
+    )
+        ? Math.max(0, Math.floor(Number(config.reverseHistoryThreshold)))
+        : 999;
+    const shouldReverse = entries.length > reverseHistoryThreshold;
+
     for (let i = 0; i < entries.length; i++) {
         const { index: recordIndex, record } = entries[i];
         if (customSelection) {
@@ -224,7 +230,7 @@ export async function renderHistory({
                 displayStack.push({
                     content: i > 0
                         ? `中间 ${gapBefore} 条记录未展示`
-                        : `前面 ${gapBefore} 条记录未展示`,
+                        : `${shouldReverse ? '后面' : '前面'} ${gapBefore} 条记录未展示`,
                     isSystemMessage: true
                 });
             }
@@ -353,20 +359,14 @@ export async function renderHistory({
         const trailing = allHistory.length - 1 - entries[entries.length - 1].index;
         if (trailing > 0) {
             displayStack.push({
-                content: `后面 ${trailing} 条记录未展示`,
+                content: `${shouldReverse ? '前面' : '后面'} ${trailing} 条记录未展示`,
                 isSystemMessage: true
             });
         }
     }
 
-    const reverseHistoryThreshold = Number.isFinite(
-        Number(config.reverseHistoryThreshold)
-    )
-        ? Math.max(0, Math.floor(Number(config.reverseHistoryThreshold)))
-        : 999;
-
     processedHistory.push(
-        ...(historyStack.length > reverseHistoryThreshold
+        ...(shouldReverse
             ? [...displayStack].reverse()
             : displayStack)
     );
@@ -416,10 +416,6 @@ export async function renderHistory({
         bodyScale: bodyScale(renderScale !== undefined ? renderScale : config.renderScale),
         footer: `Created By ${cfg.package.name} v${cfg.package.version} & kh-plugin v${khPluginVersion}`
     };
-
-    // 读取模板并渲染
-    const templateContent = fs.readFileSync(path.join(templateDir, 'chat.html'), 'utf-8');
-    const html = template.render(templateContent, renderData);
 
     // 使用 puppeteer 生成图片
     const img = await puppeteer.screenshot('who_are_you', {

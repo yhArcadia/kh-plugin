@@ -2,18 +2,27 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-12-23 16:08:53
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-23 18:56:36
+ * @LastEditTime: 2026-12-23 19:42:49
  * @FilePath: /kh-plugin/tests/poke.test.js
- * @Description: 
+ * @Description: 拍一拍筛选、冷却、回滚与事件处理单元测试
  * 
  * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
  */
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createPokeState, isPokeGroupEligible, selectPokeHistory } from '../services/poke-logic.js';
+import {
+  createPokeState,
+  isPokeGroupEligible,
+  isPokeTargetAllowed,
+  selectPokeHistory
+} from '../services/poke/logic.js';
 import { defaultConfig } from '../components/config.js';
 import { recallTrackedMessage } from '../utils/kh-message-tracker.js';
+
+globalThis.redis ??= {};
+globalThis.logger ??= { info() {}, warn() {}, error() {}, debug() {}, mark() {} };
+const { handlePokeEvent } = await import('../services/poke/reply.js');
 
 const cd = { cooldownSeconds: 30, cooldownMessages: 10 };
 const t0 = 1_000_000;
@@ -65,6 +74,14 @@ test('群资格：总开关、群列表、潜水群与既有群策略', () => {
   assert.equal(isPokeGroupEligible(100, cfg(), () => false), false);
 });
 
+test('目标资格：跳过用户黑名单', () => {
+  const cfg = { ...defaultConfig, userBlacklist: [222] };
+  assert.equal(isPokeTargetAllowed(111, cfg), true);
+  assert.equal(isPokeTargetAllowed(222, cfg), false);
+  assert.equal(isPokeTargetAllowed('222', cfg), false);
+  assert.equal(isPokeTargetAllowed(0, cfg), false);
+});
+
 test('群消息计数按 message_id 去重并分群隔离', () => {
   const state = createPokeState();
   assert.equal(state.trackMessage(1, 100), true);
@@ -113,6 +130,20 @@ test('被冷却拦下的尝试不会给拍人者写入冷却', () => {
   assert.ok(state.tryReserve({ gid: 1, poker: 33, target: 44, now: t0 + 6_000, ...cd }) > 0);
 });
 
+test('预占回滚：渲染/发送失败时释放冷却，且已提交后不可回滚', () => {
+  const state = createPokeState();
+  const token = state.tryReserve({ gid: 1, poker: 11, target: 22, now: t0, ...cd });
+  assert.ok(token > 0);
+  assert.equal(state.rollback(token), true);
+  // 回滚后同一拍人者与同一被拍者立即恢复可触发
+  const second = state.tryReserve({ gid: 1, poker: 11, target: 22, now: t0 + 1_000, ...cd });
+  assert.ok(second > 0);
+  assert.equal(state.commit(second), true);
+  // 已 commit 的 token 不能再回滚
+  assert.equal(state.rollback(second), false);
+  assert.equal(state.tryReserve({ gid: 1, poker: 11, target: 22, now: t0 + 2_000, ...cd }), 0);
+});
+
 test('自动撤回成功：解除被拍者冷却，拍人者 30 秒冷却保留', () => {
   const state = createPokeState();
   const token = state.tryReserve({ gid: 1, poker: 11, target: 22, now: t0, ...cd });
@@ -153,4 +184,69 @@ test('撤回成功判定：成功才解除被拍者冷却', async () => {
   assert.equal(await recallTrackedMessage({ group: { recallMsg: async () => [{ status: 'failed' }] } }, '1'), false);
   assert.equal(await recallTrackedMessage({ group: { recallMsg: async () => [new Error('failed')] } }, '1'), false);
   assert.equal(await recallTrackedMessage({ bot: { sendApi: async () => ({ status: 'ok' }) } }, '1'), true);
+});
+
+function makePokeEvent(patch = {}) {
+  return {
+    post_type: 'notice',
+    sub_type: 'poke',
+    group_id: 10001,
+    self_id: 99999,
+    user_id: 11111,
+    target_id: 22222,
+    reply: async () => ({ message_id: 555 }),
+    ...patch
+  };
+}
+
+function makeDeps(patch = {}) {
+  const recorded = [];
+  const state = createPokeState();
+  return {
+    recorded,
+    state,
+    deps: {
+      config: { ...defaultConfig, pokeRecallSeconds: 0 },
+      state,
+      isGroupAllowed: () => true,
+      getGroupName: () => '测试群',
+      getHistoryDetailed: async () => ({ corrupt: false, history: [{ recordTime: '2026-01-01 00:00:00' }] }),
+      renderHistory: async () => 'IMG',
+      recordReplyResult: (_e, res) => recorded.push(res),
+      now: () => t0,
+      ...patch
+    }
+  };
+}
+
+test('handlePokeEvent：允许自拍、跳过黑名单被拍者、成功发送后记录消息用于手动撤回', async () => {
+  const { deps, recorded } = makeDeps({
+    config: { ...defaultConfig, pokeRecallSeconds: 0, userBlacklist: [33333] }
+  });
+
+  // 被拍者在黑名单中 → 跳过
+  assert.equal(await handlePokeEvent(makePokeEvent({ target_id: 33333 }), deps), false);
+  assert.equal(recorded.length, 0);
+
+  // 允许自己拍自己
+  assert.equal(await handlePokeEvent(makePokeEvent({ user_id: 11111, target_id: 11111 }), deps), true);
+  assert.equal(recorded.length, 1);
+  assert.deepEqual(recorded[0], { message_id: ['555'] });
+});
+
+test('handlePokeEvent：渲染或发送失败时回滚冷却，下次可立即重试', async () => {
+  let shouldFailRender = true;
+  const { deps } = makeDeps({
+    renderHistory: async () => {
+      if (shouldFailRender) throw new Error('render boom');
+      return 'IMG';
+    }
+  });
+
+  // 第一次渲染失败 → 返回 false 且冷却已回滚
+  assert.equal(await handlePokeEvent(makePokeEvent(), deps), false);
+
+  // 恢复后同一时刻立刻重试 → 应成功放行
+  shouldFailRender = false;
+  assert.equal(await handlePokeEvent(makePokeEvent(), deps), true);
 });

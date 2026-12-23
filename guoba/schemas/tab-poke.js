@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-12-23 16:08:53
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-23 18:56:56
+ * @LastEditTime: 2026-12-23 19:42:10
  * @FilePath: /kh-plugin/guoba/schemas/tab-poke.js
  * @Description: 
  * 
@@ -50,7 +50,7 @@ export default [
     field: 'pokeRenderScale',
     label: labels.pokeRenderScale,
     component: 'InputNumber',
-    componentProps: { min: 50, max: 200, step: 10 },
+    componentProps: { min: 50, max: 200, step: 10, precision: 0 },
     bottomHelpMessage: '拍一拍卡片专用的图片精度（百分比），独立于全局渲染精度。默认 100，建议保持 100 或更低以保证响应速度。'
   },
   {

@@ -2,24 +2,40 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-12-23 16:08:53
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-23 18:56:30
- * @FilePath: /kh-plugin/services/poke-reply.js
- * @Description: 
+ * @LastEditTime: 2026-12-23 19:30:00
+ * @FilePath: /kh-plugin/services/poke/reply.js
+ * @Description: 群拍一拍旁听与轻量身份记录出图
  * 
  * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
  */
 
-import { config } from '../components/runtime.js';
-import { getHistoryDetailed } from '../components/storage.js';
-import { isGroupAllowed } from '../utils/group-policy.js';
-import { getGroupName } from '../utils/group-name.js';
-import { extractMessageIds, recallTrackedMessage } from '../utils/kh-message-tracker.js';
-import { log } from '../utils/logger.js';
-import { createPokeState, isPokeGroupEligible, selectPokeHistory } from './poke-logic.js';
-import { renderHistory } from './history-renderer.js';
+import { config as runtimeConfig } from '../../components/runtime.js';
+import { getHistoryDetailed as defaultGetHistoryDetailed } from '../../components/storage.js';
+import { isGroupAllowed as defaultIsGroupAllowed } from '../../utils/group-policy.js';
+import { getGroupName as defaultGetGroupName } from '../../utils/group-name.js';
+import {
+  extractMessageIds,
+  recallTrackedMessage as defaultRecallTrackedMessage,
+  recordReplyResult as defaultRecordReplyResult
+} from '../../utils/kh-message-tracker.js';
+import { log } from '../../utils/logger.js';
+import {
+  createPokeState,
+  isPokeGroupEligible,
+  isPokeTargetAllowed,
+  selectPokeHistory
+} from './logic.js';
 
 const LISTENER_KEY = Symbol.for('kh-plugin.poke.listener');
 const pokeState = createPokeState();
+
+let cachedRenderHistory = null;
+async function loadRenderHistory() {
+  if (!cachedRenderHistory) {
+    cachedRenderHistory = (await import('../history-renderer.js')).renderHistory;
+  }
+  return cachedRenderHistory;
+}
 
 function collectBotUids(event) {
   const uids = new Set();
@@ -34,16 +50,16 @@ function collectBotUids(event) {
   return uids;
 }
 
-function recallDelaySeconds() {
-  const seconds = Number(config.pokeRecallSeconds);
+function recallDelaySeconds(cfg) {
+  const seconds = Number(cfg.pokeRecallSeconds);
   if (!Number.isFinite(seconds) || seconds <= 0) return 0;
   return Math.min(120, Math.floor(seconds));
 }
 
-function scheduleRecall(target, messageId, seconds, onRecalled) {
+function scheduleRecall(target, messageId, seconds, onRecalled, recallFn = defaultRecallTrackedMessage) {
   const timer = setTimeout(async () => {
     try {
-      const recalled = await recallTrackedMessage(target, messageId);
+      const recalled = await recallFn(target, messageId);
       if (!recalled) {
         log.w(`拍一拍记录图自动撤回失败（message_id=${messageId}），被拍者冷却保持不变`);
         return;
@@ -61,25 +77,38 @@ function scheduleRecall(target, messageId, seconds, onRecalled) {
 }
 
 /**
- * 处理一次群拍一拍事件。返回 true 表示本次实际进入了渲染/发送流程。
+ * 处理一次群拍一拍事件。返回 true 表示本次实际进入了渲染/发送流程并成功发送。
+ * 允许自己拍自己（poker === target）；跳过机器人自身与用户黑名单中的被拍者。
  */
-export async function handlePokeEvent(event) {
+export async function handlePokeEvent(event, deps = {}) {
+  const cfg = deps.config ?? runtimeConfig;
+  const state = deps.state ?? pokeState;
+  const redisClient = deps.redis ?? globalThis.redis;
+  const getHistoryDetailed = deps.getHistoryDetailed ?? defaultGetHistoryDetailed;
+  const isGroupAllowed = deps.isGroupAllowed ?? defaultIsGroupAllowed;
+  const getGroupName = deps.getGroupName ?? defaultGetGroupName;
+  const renderHistory = deps.renderHistory ?? null;
+  const recordReplyResult = deps.recordReplyResult ?? defaultRecordReplyResult;
+  const recallFn = deps.recallTrackedMessage ?? defaultRecallTrackedMessage;
+  const nowFn = deps.now ?? Date.now;
+
   if (!event || event.post_type !== 'notice' || event.sub_type !== 'poke') return false;
   if (!event.group_id || !event.user_id || !event.target_id) return false;
-  if (!config.pokeEnabled) return false;
+  if (!cfg.pokeEnabled) return false;
 
   const gid = Number(event.group_id);
   const poker = Number(event.user_id);
   const target = Number(event.target_id);
   if (![gid, poker, target].every(value => Number.isSafeInteger(value) && value > 0)) return false;
-  if (!isPokeGroupEligible(gid, config, isGroupAllowed)) return false;
+  if (!isPokeGroupEligible(gid, cfg, isGroupAllowed)) return false;
+  if (!isPokeTargetAllowed(target, cfg)) return false;
 
   const botUids = collectBotUids(event);
   if (botUids.has(poker) || botUids.has(target)) return false;
 
   let detail;
   try {
-    detail = await getHistoryDetailed(globalThis.redis, config, gid, target);
+    detail = await getHistoryDetailed(redisClient, cfg, gid, target);
   } catch (err) {
     log.w(`拍一拍读取目标历史失败（群 ${gid} 用户 ${target}）：${err?.message || err}`);
     return false;
@@ -90,26 +119,28 @@ export async function handlePokeEvent(event) {
   }
   if (detail.history.length === 0) return false;
 
-  const selection = selectPokeHistory(detail.history, config.pokeEarliestCount, config.pokeLatestCount);
+  const selection = selectPokeHistory(detail.history, cfg.pokeEarliestCount, cfg.pokeLatestCount);
   if (selection.items.length === 0) return false;
 
   // 读取历史期间配置可能被修改，出图前再确认一次。
-  if (!isPokeGroupEligible(gid, config, isGroupAllowed)) return false;
+  if (!isPokeGroupEligible(gid, cfg, isGroupAllowed)) return false;
+  if (!isPokeTargetAllowed(target, cfg)) return false;
 
-  const reservationToken = pokeState.tryReserve({
+  const reservationToken = state.tryReserve({
     gid,
     poker,
     target,
-    now: Date.now(),
-    cooldownSeconds: config.pokeCooldownSeconds,
-    cooldownMessages: config.pokeCooldownMessages
+    now: nowFn(),
+    cooldownSeconds: cfg.pokeCooldownSeconds,
+    cooldownMessages: cfg.pokeCooldownMessages
   });
   if (!reservationToken) return false;
 
   let img;
   try {
+    const render = renderHistory || await loadRenderHistory();
     // 复用原有身份历史卡片（chat.html），只挑出最早/最近若干条并跳过系统消息。
-    img = await renderHistory({
+    img = await render({
       e: event,
       groupId: gid,
       gname: getGroupName(gid, event.bot),
@@ -118,19 +149,23 @@ export async function handlePokeEvent(event) {
       fullHistory: detail.history,
       renderLimit: 0,
       showTimeline: true,
-      redis: globalThis.redis,
-      config,
+      redis: redisClient,
+      config: cfg,
       commonGroupCount: 1,
-      renderScale: config.pokeRenderScale,
+      renderScale: cfg.pokeRenderScale,
       historyIndices: selection.items.map(item => item.index),
       includeSystemMessages: false,
       saveId: `poke_${gid}_${target}`
     });
   } catch (err) {
+    state.rollback(reservationToken);
     log.w(`拍一拍记录图渲染失败（群 ${gid} 用户 ${target}）：${err?.message || err}`);
     return false;
   }
-  if (!img) return false;
+  if (!img) {
+    state.rollback(reservationToken);
+    return false;
+  }
 
   let result;
   try {
@@ -138,23 +173,29 @@ export async function handlePokeEvent(event) {
     else if (typeof event.group?.sendMsg === 'function') result = await event.group.sendMsg(img);
     else throw new Error('没有可用的发送接口');
   } catch (err) {
+    state.rollback(reservationToken);
     log.w(`拍一拍记录图发送失败（群 ${gid} 用户 ${target}）：${err?.message || err}`);
     return false;
   }
 
-  const seconds = recallDelaySeconds();
+  state.commit(reservationToken);
+
+  // 接入 kh 消息追踪，使群友也能通过贴表情/引用撤回拍一拍记录图。
+  const ids = extractMessageIds(result);
+  if (ids.length === 0 && (typeof result === 'number' || typeof result === 'string') && /^-?\d+$/.test(String(result))) {
+    ids.push(String(result));
+  }
+  recordReplyResult(event, ids.length > 0 ? { message_id: ids } : result, cfg);
+
+  const seconds = recallDelaySeconds(cfg);
   if (seconds > 0) {
-    const ids = extractMessageIds(result);
-    if (ids.length === 0 && (typeof result === 'number' || typeof result === 'string') && /^-?\d+$/.test(String(result))) {
-      ids.push(String(result));
-    }
     if (ids.length > 0) {
       scheduleRecall(event, ids[0], seconds, () => {
         // 只有还是该目标最新的那张图成功撤回，才解除被拍者冷却；拍人者冷却不动。
-        if (pokeState.markRecalled({ gid, target, token: reservationToken })) {
+        if (state.markRecalled({ gid, target, token: reservationToken })) {
           log.d(`拍一拍记录图已成功撤回，解除被拍者冷却：群 ${gid} 用户 ${target}`);
         }
-      });
+      }, recallFn);
     } else {
       log.w(`拍一拍记录图已发送，但未能获取 message_id，无法自动撤回（群 ${gid} 用户 ${target}）`);
     }
@@ -177,9 +218,10 @@ export function registerPokeListener(bot) {
   };
   const onMessage = event => {
     try {
-      if (!config.pokeEnabled) return;
+      if (!runtimeConfig.pokeEnabled) return;
       const gid = Number(event?.group_id);
-      if (!isPokeGroupEligible(gid, config, isGroupAllowed)) return;
+      if (!isPokeGroupEligible(gid, runtimeConfig, defaultIsGroupAllowed)) return;
+      if (event?.user_id && collectBotUids(event).has(Number(event.user_id))) return;
       pokeState.trackMessage(gid, event?.message_id ?? event?.message_seq ?? null);
     } catch (err) {
       log.w(`拍一拍群消息计数异常：${err?.message || err}`);

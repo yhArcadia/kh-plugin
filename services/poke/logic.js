@@ -2,14 +2,20 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-12-23 16:08:53
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-23 18:56:11
- * @FilePath: /kh-plugin/services/poke-logic.js
- * @Description: 
+ * @LastEditTime: 2026-12-23 19:30:00
+ * @FilePath: /kh-plugin/services/poke/logic.js
+ * @Description: 拍一拍筛选、群/目标资格判定与双冷却状态机
  * 
  * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
  */
 
 const MAX_SEEN_MESSAGE_IDS = 500;
+const MAX_POKER_COOLDOWNS = 5000;
+const MAX_TARGET_COOLDOWNS = 10000;
+const MAX_TRACKED_GROUPS = 2000;
+const MAX_PENDING_RESERVATIONS = 1000;
+const POKER_PRUNE_AGE_MS = 24 * 3600 * 1000;
+const TARGET_PRUNE_AGE_MS = 7 * 24 * 3600 * 1000;
 
 /** 取当前保留记录中最早的 earliestCount 条与最近的 latestCount 条（按下标去重）。 */
 export function selectPokeHistory(history, earliestCount, latestCount) {
@@ -49,20 +55,38 @@ export function isPokeGroupEligible(gid, config, isGroupAllowed) {
   return true;
 }
 
+/** 被拍者是否允许触发拍一拍（跳过用户黑名单）。 */
+export function isPokeTargetAllowed(target, config) {
+  const uid = Number(target);
+  if (!Number.isSafeInteger(uid) || uid <= 0) return false;
+  const blacklist = Array.isArray(config?.userBlacklist) ? config.userBlacklist.map(Number) : [];
+  return !blacklist.includes(uid);
+}
+
 export function createPokeState() {
   /** gid -> { seq, seen:Set<string>, order:string[] } */
   const groups = new Map();
   /** `${gid}:${targetUid}` -> { at, seq, token } */
   const targetCooldowns = new Map();
-  /** `${gid}:${pokerUid}` -> at */
+  /** `${gid}:${pokerUid}` -> { at, token } */
   const pokerCooldowns = new Map();
+  /** token -> { targetKey, pokerKey, prevTarget, prevPoker } */
+  const pendingReservations = new Map();
   let tokenSeq = 0;
 
   function groupState(gid) {
     let state = groups.get(gid);
-    if (!state) {
-      state = { seq: 0, seen: new Set(), order: [] };
+    if (state) {
+      // 刷新 LRU 顺序，避免活跃群被淘汰
+      groups.delete(gid);
       groups.set(gid, state);
+      return state;
+    }
+    state = { seq: 0, seen: new Set(), order: [] };
+    groups.set(gid, state);
+    while (groups.size > MAX_TRACKED_GROUPS) {
+      const oldestGid = groups.keys().next().value;
+      groups.delete(oldestGid);
     }
     return state;
   }
@@ -91,6 +115,7 @@ export function createPokeState() {
   /**
    * 原子地检查并占用两把冷却。返回本次出图的 token（正整数）才应继续渲染/发送；
    * 被任一冷却拦截时返回 0，且不会修改任何状态。
+   * 渲染或发送失败时应调用 rollback(token) 释放预占；发送成功后调用 commit(token)。
    */
   function tryReserve({ gid, poker, target, now = Date.now(), cooldownSeconds = 30, cooldownMessages = 10 }) {
     const groupId = Number(gid);
@@ -105,28 +130,75 @@ export function createPokeState() {
     const targetKey = `${groupId}:${targetUid}`;
     const pokerKey = `${groupId}:${pokerUid}`;
 
-    const targetCd = targetCooldowns.get(targetKey);
-    if (targetCd) {
-      const timeOk = cooldownMs <= 0 || now - targetCd.at > cooldownMs;
-      const messagesOk = minMessages <= 0 || seq - targetCd.seq > minMessages;
+    const prevTarget = targetCooldowns.get(targetKey);
+    if (prevTarget) {
+      const timeOk = cooldownMs <= 0 || now - prevTarget.at > cooldownMs;
+      const messagesOk = minMessages <= 0 || seq - prevTarget.seq > minMessages;
       if (!timeOk || !messagesOk) return 0;
     }
 
-    const pokerAt = pokerCooldowns.get(pokerKey);
-    if (pokerAt !== undefined && cooldownMs > 0 && now - pokerAt <= cooldownMs) return 0;
+    const prevPoker = pokerCooldowns.get(pokerKey);
+    if (prevPoker !== undefined && cooldownMs > 0 && now - prevPoker.at <= cooldownMs) return 0;
 
     const token = ++tokenSeq;
+    targetCooldowns.delete(targetKey);
     targetCooldowns.set(targetKey, { at: now, seq, token });
-    pokerCooldowns.set(pokerKey, now);
+    pokerCooldowns.delete(pokerKey);
+    pokerCooldowns.set(pokerKey, { at: now, token });
+    pendingReservations.set(token, { targetKey, pokerKey, prevTarget, prevPoker });
 
-    // 拍人者冷却只与时间有关，可安全清理早已过期的记录；被拍者记录不按时间清理（群很安静时仍需满足消息数）。
-    if (pokerCooldowns.size > 5000) {
-      const cutoff = now - 24 * 3600 * 1000;
-      for (const [key, at] of pokerCooldowns) {
-        if (at < cutoff) pokerCooldowns.delete(key);
+    if (pendingReservations.size > MAX_PENDING_RESERVATIONS) {
+      const oldestToken = pendingReservations.keys().next().value;
+      pendingReservations.delete(oldestToken);
+    }
+
+    // 拍人者冷却只与时间有关，可安全清理早已过期的记录。
+    if (pokerCooldowns.size > MAX_POKER_COOLDOWNS) {
+      const cutoff = now - POKER_PRUNE_AGE_MS;
+      for (const [key, entry] of pokerCooldowns) {
+        if (entry.at < cutoff) pokerCooldowns.delete(key);
       }
     }
+
+    // 被拍者冷却在规模过大时优先清理超长期陈旧记录，仍超限时按最久未更新淘汰。
+    if (targetCooldowns.size > MAX_TARGET_COOLDOWNS) {
+      const cutoff = now - TARGET_PRUNE_AGE_MS;
+      for (const [key, entry] of targetCooldowns) {
+        if (entry.at < cutoff) targetCooldowns.delete(key);
+      }
+      while (targetCooldowns.size > MAX_TARGET_COOLDOWNS) {
+        const oldestKey = targetCooldowns.keys().next().value;
+        targetCooldowns.delete(oldestKey);
+      }
+    }
+
     return token;
+  }
+
+  /** 发送成功后确认本次预占，释放回滚快照。 */
+  function commit(token) {
+    return pendingReservations.delete(token);
+  }
+
+  /**
+   * 渲染或发送失败时回滚本次预占的冷却。
+   * 仅当对应冷却槽仍属于本次 token 时回退，避免覆盖后续更新的出图记录。
+   */
+  function rollback(token) {
+    const snapshot = pendingReservations.get(token);
+    if (!snapshot) return false;
+    pendingReservations.delete(token);
+
+    const { targetKey, pokerKey, prevTarget, prevPoker } = snapshot;
+    if (targetCooldowns.get(targetKey)?.token === token) {
+      if (prevTarget) targetCooldowns.set(targetKey, prevTarget);
+      else targetCooldowns.delete(targetKey);
+    }
+    if (pokerCooldowns.get(pokerKey)?.token === token) {
+      if (prevPoker) pokerCooldowns.set(pokerKey, prevPoker);
+      else pokerCooldowns.delete(pokerKey);
+    }
+    return true;
   }
 
   /**
@@ -145,8 +217,9 @@ export function createPokeState() {
     groups.clear();
     targetCooldowns.clear();
     pokerCooldowns.clear();
+    pendingReservations.clear();
     tokenSeq = 0;
   }
 
-  return { trackMessage, messageCount, tryReserve, markRecalled, reset };
+  return { trackMessage, messageCount, tryReserve, commit, rollback, markRecalled, reset };
 }
