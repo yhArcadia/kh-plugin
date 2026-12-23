@@ -2,12 +2,13 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-09-01 19:24:34
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-09-26 16:57:57
+ * @LastEditTime: 2026-12-23 16:33:36
  * @FilePath: /kh-plugin/guoba/schemas/labels.js
  * @Description: 
  * 
  * Copyright (c) 2026 by 渔火Arcadia 1761869682@qq.com, All Rights Reserved. 
  */
+
 export default {
   linkedGroups: '互通群组',
   maxSaveLength: '单人保留记录上限',
@@ -28,5 +29,13 @@ export default {
   leaveNoticeGroups: '退群通报群列表',
   orphanScanSchedule: '闲置头像扫描 Cron',
   htmlCacheCleanSchedule: '临时HTML缓存清理Cron',
-  renderScale: '渲染精度'
+  renderScale: '渲染精度',
+  pokeEnabled: '拍一拍',
+  pokeGroups: '拍一拍生效群',
+  pokeEarliestCount: '最早记录条数',
+  pokeLatestCount: '最近记录条数',
+  pokeRenderScale: '拍一拍渲染精度',
+  pokeRecallSeconds: '拍一拍撤回延迟（秒）',
+  pokeCooldownSeconds: '拍一拍冷却（秒）',
+  pokeCooldownMessages: '拍一拍冷却消息数'
 };

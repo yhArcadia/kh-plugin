@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-08-12 18:26:02
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-15 19:00:04
+ * @LastEditTime: 2026-12-23 16:31:59
  * @FilePath: /kh-plugin/components/config.js
  * @Description: 配置文件管理
  * 
@@ -92,6 +92,14 @@ export const defaultConfig = Object.freeze({
   wordcloudRankLimit: 20,
   rankLimit: 50,
   renderScale: 120,
+  pokeEnabled: true,
+  pokeGroups: [],
+  pokeEarliestCount: 2,
+  pokeLatestCount: 3,
+  pokeRenderScale: 100,
+  pokeRecallSeconds: 60,
+  pokeCooldownSeconds: 30,
+  pokeCooldownMessages: 10,
   groupWhitelist: [],
   groupBlacklist: [],
   userBlacklist: [],
@@ -105,9 +113,10 @@ export const defaultConfig = Object.freeze({
 const configFields = Object.freeze(Object.keys(defaultConfig));
 const hiddenTextFields = new Set(['messageStatsRetainText', 'messageStatsTextGroups', 'messageStatsTextRetentionDays', 'messageStatsTextPerUser']);
 const numericFields = new Set(['maxSaveLength', 'maxRenderLength', 'reverseHistoryThreshold', 'maxNotifyRenderLength', 'monitorCD', 'wordcloudRankLimit', 'rankLimit', 'renderScale',
+  'pokeEarliestCount', 'pokeLatestCount', 'pokeRenderScale', 'pokeRecallSeconds', 'pokeCooldownSeconds', 'pokeCooldownMessages',
   'messageStatsRetentionDays', 'messageStatsTextRetentionDays', 'messageStatsTextPerUser', 'messageStatsHourlyDays', 'messageStatsBackfillDays', 'messageStatsAutoBackfillDays', 'messageStatsRelationMembers']);
 const arrayFields = new Set(['linkedGroups', 'autoUpdateGroups', 'notifyGroups', 'leaveNoticeGroups', 'groupWhitelist', 'groupBlacklist', 'userBlacklist', 'divingGroups',
-  'messageStatsExcludeGroups', 'messageStatsTextGroups']);
+  'messageStatsExcludeGroups', 'messageStatsTextGroups', 'pokeGroups']);
 const header = `# =======================================
 # 请将需要自定义的配置项从 default_config.yaml 复制到本文件并填写值。未在这里定义的配置将采用default_config.yaml的默认值。
 # 修改后即时生效。
@@ -188,12 +197,18 @@ function normalize(raw = {}, fallbacks = defaultConfig) {
       if (field === 'maxSaveLength') value = Math.max(1, value);
       if (field === 'rankLimit') value = Math.min(500, Math.max(1, value));
       if (field === 'wordcloudRankLimit') value = Math.min(100, Math.max(1, value));
+      if (field === 'pokeEarliestCount' || field === 'pokeLatestCount') value = Math.min(50, value);
+      if (field === 'pokeRenderScale') value = Math.min(200, Math.max(50, value));
+      if (field === 'pokeRecallSeconds') value = Math.min(120, value);
+      if (field === 'pokeCooldownSeconds') value = Math.min(3600, value);
+      if (field === 'pokeCooldownMessages') value = Math.min(500, value);
     }
     if (arrayFields.has(field)) {
       if (!Array.isArray(value)) value = [];
       value = field === 'linkedGroups'
         ? normalizeLinkedGroups(value)
         : [...new Set(value.map(Number).filter(Number.isFinite))];
+      if (field === 'pokeGroups') value = value.filter(id => Number.isSafeInteger(id) && id > 0);
     }
     if (field === 'updateSchedule' || field === 'orphanScanSchedule' || field === 'htmlCacheCleanSchedule') value = String(value || fallback).trim();
     if (field === 'notifyRules') value = normalizeNotifyRules(value);

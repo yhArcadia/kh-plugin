@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-08-12 18:18:58
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-19 21:37:53
+ * @LastEditTime: 2026-12-23 16:35:53
  * @FilePath: /kh-plugin/services/history-renderer.js
  * @Description: 历史身份渲染组件
  * 
@@ -38,6 +38,9 @@ const TIMELINE_WIDTH_PX = 617;
    * @param {Object} redis - Redis客户端
    * @param {Object} config - 配置对象
    * @param {number} [commonGroupCount=1] - 共同群数量（含当前群）
+   * @param {number[]|null} [historyIndices=null] - 仅渲染指定下标的记录（按时间正序，下标基于 fullHistory）
+   * @param {boolean} [includeSystemMessages=true] - 是否包含入群/最后发言/共同群/备注等系统消息
+   * @param {string|null} [saveId=null] - 临时 HTML 文件名，缺省为 `${groupId}_${targetUid}`
    */
 let sqliteDriver;
 /**
@@ -104,11 +107,33 @@ function activityGradient(bins, leftPx, widthPx) {
     stops.push(previous + ' 100%');
     return 'linear-gradient(to right, ' + stops.join(', ') + ')';
 }
-export async function renderHistory({ e, groupId, gname, member, inquirer, fullHistory, renderLimit = 0, showTimeline = true, redis, config, commonGroupCount = 1, renderScale }) {
+export async function renderHistory({
+    e, groupId, gname, member, inquirer, fullHistory, renderLimit = 0, showTimeline = true,
+    redis, config, commonGroupCount = 1, renderScale,
+    historyIndices = null, includeSystemMessages = true, saveId = null
+}) {
 
     let processedHistory = [];
-    const history = (renderLimit > 0) ? fullHistory.slice(-renderLimit) : fullHistory;
-    const offset = fullHistory.length - history.length;
+    const allHistory = Array.isArray(fullHistory) ? fullHistory : [];
+    const customSelection = Array.isArray(historyIndices);
+    let entries;
+    if (customSelection) {
+        const seen = new Set();
+        const picked = [];
+        for (const raw of historyIndices) {
+            const index = Number(raw);
+            if (!Number.isInteger(index) || index < 0 || index >= allHistory.length || seen.has(index)) continue;
+            seen.add(index);
+            picked.push(index);
+        }
+        picked.sort((a, b) => a - b);
+        entries = picked.map(index => ({ index, record: allHistory[index] }));
+    } else {
+        const sliced = (renderLimit > 0) ? allHistory.slice(-renderLimit) : allHistory;
+        const offset = allHistory.length - sliced.length;
+        entries = sliced.map((record, i) => ({ index: offset + i, record }));
+    }
+    if (entries.length === 0) return null;
     const targetUid = member.user_id;
 
     // 一个默认头像的 base64
@@ -116,23 +141,21 @@ export async function renderHistory({ e, groupId, gname, member, inquirer, fullH
 
     // 计算时间
     const now = moment();
-    const targetJoinTime = moment(member.join_time * 1000);
-    const inquirerJoinTime = moment(inquirer.join_time * 1000);
-    const lastSentTime = moment(member.last_sent_time * 1000);
-    const shutUpTime = moment(member.shut_up_timestamp * 1000);
 
-    // 一、"进群时间" 消息
-    if (member && member.join_time) {
-        const targetJoinTime = moment(member.join_time * 1000);
-        processedHistory.push({
-            content: `该用户于 ${targetJoinTime.format('YYYY年MM月DD日HH点mm分')} 加入本群`,
-            isSystemMessage: true
-        });
-    } else {
-        processedHistory.push({
-            content: `该用户在本群的身份记录`,
-            isSystemMessage: true
-        });
+    if (includeSystemMessages) {
+        // 一、"进群时间" 消息
+        if (member && member.join_time) {
+            const targetJoinTime = moment(member.join_time * 1000);
+            processedHistory.push({
+                content: `该用户于 ${targetJoinTime.format('YYYY年MM月DD日HH点mm分')} 加入本群`,
+                isSystemMessage: true
+            });
+        } else {
+            processedHistory.push({
+                content: `该用户在本群的身份记录`,
+                isSystemMessage: true
+            });
+        }
     }
 
     // // 二、"相处时间" 消息 (取最晚进群的个)
@@ -147,7 +170,7 @@ export async function renderHistory({ e, groupId, gname, member, inquirer, fullH
 
     // 三、"最后发言时间" 消息
     // if (member && member.last_sent_time && Number(groupId) === Number(e.group_id)) {
-    if (member && member.last_sent_time) {
+    if (includeSystemMessages && member && member.last_sent_time) {
         const lastSentTime = moment(member.last_sent_time * 1000);
         processedHistory.push({
             content: `最后发言于 ${lastSentTime.format('YYYY年MM月DD日HH点mm分')}`,
@@ -156,7 +179,7 @@ export async function renderHistory({ e, groupId, gname, member, inquirer, fullH
     }
 
     // "共同群" 提示（仅小写kh且有多个共同群时显示）
-    if (commonGroupCount > 1) {
+    if (includeSystemMessages && commonGroupCount > 1) {
         processedHistory.push({
             content: `你们有 ${commonGroupCount} 个已知的共同群`,
             isSystemMessage: true
@@ -180,18 +203,19 @@ export async function renderHistory({ e, groupId, gname, member, inquirer, fullH
     // });
 
     // 六、遍历所有记录，生成状态快照消息
-    // 1. 整体时间跨度
-    const firstRecordTime = moment(history[0].recordTime).valueOf();
+    // 1. 整体时间跨度（指定下标模式沿用完整历史的时间轴，保证每条记录的条形与完整卡片一致）
+    const timelineOriginRecord = customSelection ? allHistory[0] : entries[0].record;
+    const firstRecordTime = moment(timelineOriginRecord.recordTime).valueOf();
     const currentTimestamp = now.valueOf();
     const totalDuration = (currentTimestamp - firstRecordTime) || 1;
-    const isSingleRecord = history.length === 1;
+    const isSingleRecord = entries.length === 1;
     const activityBins = showTimeline
         ? await loadActivityBins(groupId, targetUid, firstRecordTime, currentTimestamp, TIMELINE_WIDTH_PX)
         : null;
     const historyStack = []
 
-    for (let i = 0; i < history.length; i++) {
-        const record = history[i];
+    for (let i = 0; i < entries.length; i++) {
+        const { index: recordIndex, record } = entries[i];
 
         // 获取头像 base64
         let avatarBase64 = defaultAvatarBase64;
@@ -260,8 +284,9 @@ export async function renderHistory({ e, groupId, gname, member, inquirer, fullH
 
         // 2. 时间轴处理
         const currentRecordTime = moment(record.recordTime).valueOf();
-        const nextRecordTime = (i < history.length - 1)
-            ? moment(history[i + 1].recordTime).valueOf()
+        const nextRecord = allHistory[recordIndex + 1];
+        const nextRecordTime = nextRecord
+            ? moment(nextRecord.recordTime).valueOf()
             : currentTimestamp;
 
         const TOTAL_WIDTH_PX = TIMELINE_WIDTH_PX; // 与 css 中 timeline-wrapper 的 width 保持一致
@@ -294,7 +319,7 @@ export async function renderHistory({ e, groupId, gname, member, inquirer, fullH
         finalContent += timelineHtml;
         finalContent += `<span class="content-time">${moment(record.recordTime).format('YYYY-MM-DD HH:mm')}</span>`;
         // finalContent += `<span class="record-index">#${i + 1}</span>`;
-        finalContent += `<span class="record-index">#${offset + i + 1}</span>`;
+        finalContent += `<span class="record-index">#${recordIndex + 1}</span>`;
 
 
         historyStack.push({
@@ -322,29 +347,31 @@ export async function renderHistory({ e, groupId, gname, member, inquirer, fullH
     );
 
     // 七、备注
-    // const remarkKey = `${config.redisPrefix}:remark:${groupId}:${e.at}`;
-    const remarkKey = `${config.redisPrefix}:remark:${groupId}:${encodeRedisUid(targetUid)}`;
-    const remarkData = await redis.get(remarkKey);
+    if (includeSystemMessages) {
+        // const remarkKey = `${config.redisPrefix}:remark:${groupId}:${e.at}`;
+        const remarkKey = `${config.redisPrefix}:remark:${groupId}:${encodeRedisUid(targetUid)}`;
+        const remarkData = await redis.get(remarkKey);
 
-    if (remarkData) {
-        let remarkList = [];
-        try {
-            remarkList = JSON.parse(remarkData);
-        } catch (err) {
-            log.w(`读取备注 JSON 失败: ${err}`);
-        }
+        if (remarkData) {
+            let remarkList = [];
+            try {
+                remarkList = JSON.parse(remarkData);
+            } catch (err) {
+                log.w(`读取备注 JSON 失败: ${err}`);
+            }
 
-        if (Array.isArray(remarkList)) {
-            remarkList.forEach((text, index) => {
-                const label = remarkList.length > 1 ? `备注 ${index + 1}` : `备注`;
-                processedHistory.push({
-                    // 醒目标题
-                    // content: `<span style="font-weight:bold; color:#ff5722;">【${label}】</span> ${text}`,
-                    content: `${label}：${escapeHtml(text)}`,
-                    // content: `${text}`,
-                    isSystemMessage: true
+            if (Array.isArray(remarkList)) {
+                remarkList.forEach((text, index) => {
+                    const label = remarkList.length > 1 ? `备注 ${index + 1}` : `备注`;
+                    processedHistory.push({
+                        // 醒目标题
+                        // content: `<span style="font-weight:bold; color:#ff5722;">【${label}】</span> ${text}`,
+                        content: `${label}：${escapeHtml(text)}`,
+                        // content: `${text}`,
+                        isSystemMessage: true
+                    });
                 });
-            });
+            }
         }
     }
 
@@ -373,7 +400,7 @@ export async function renderHistory({ e, groupId, gname, member, inquirer, fullH
     const img = await puppeteer.screenshot('who_are_you', {
         tplFile: path.join(templateDir, 'chat.html'),
         // saveId: `${groupId}_${e.at}`,
-        saveId: `${groupId}_${targetUid}`,
+        saveId: saveId || `${groupId}_${targetUid}`,
         // 传递渲染数据给模板
         ...renderData,
         khFontCss: bundledFontCss()
