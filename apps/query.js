@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-08-12 18:26:02
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-09-16 23:06:56
+ * @LastEditTime: 2026-12-26 18:39:19
  * @FilePath: /kh-plugin/apps/query.js
  * @Description: 
  * 
@@ -40,6 +40,8 @@ import { canQueryMember } from '../utils/permission-policy.js';
 import { renderMemberStatsImage, renderMemberRelationImage } from '../services/message-stats/showcase.js';
 import { renderHistory } from '../services/history-renderer.js';
 
+const SELF_QUERY_CMD_REG = /^(?:#?(?:kh|KH)|#开(?:合|盒))$/;
+
 export class KhQuery extends BaseApp {
     constructor() {
         super({
@@ -73,23 +75,33 @@ export class KhQuery extends BaseApp {
 
     async who_are_you(e) {
 
-        if (!e.at) return false;
+        if (!e.isGroup || !e.group_id) return false;
+        const trimmedMsg = String(e.msg ?? '').trim();
+        if (!e.at && !SELF_QUERY_CMD_REG.test(trimmedMsg)) return false;
+
+        const targetUid = e.at || e.user_id;
+        if (!targetUid) return false;
+        const isSelfQuery = String(targetUid) === String(e.user_id);
 
         // 1. 匹配互通群
-        let isLowerKh = e.msg.includes('kh') && !e.msg.includes('KH');
-        let isUpperKH = e.msg.includes('KH');
+        let isLowerKh = trimmedMsg.includes('kh') && !trimmedMsg.includes('KH');
+        let isUpperKH = trimmedMsg.includes('KH');
 
         let targetGroupIds = [e.group_id];
         let commonGroupCount = 1;
-        if (config.linkedGroups && Array.isArray(config.linkedGroups)) {
+        if ((!isSelfQuery || isUpperKH) && config.linkedGroups && Array.isArray(config.linkedGroups)) {
             const matchedGroups = config.linkedGroups.filter(g => g.includes(e.group_id));
             if (matchedGroups.length > 0) {
                 const candidateGroups = [...new Set(matchedGroups.flat())].filter(g => g !== e.group_id);
                 let commonGroups = [e.group_id];
 
                 for (const gid of candidateGroups) {
+                    const tgtKey = `${config.redisPrefix}:${gid}:${encodeRedisUid(targetUid)}`;
+                    if (isSelfQuery) {
+                        if (await redis.exists(tgtKey)) commonGroups.push(gid);
+                        continue;
+                    }
                     const inqKey = `${config.redisPrefix}:${gid}:${encodeRedisUid(e.user_id)}`;
-                    const tgtKey = `${config.redisPrefix}:${gid}:${encodeRedisUid(e.at)}`;
                     const [inqExists, tgtExists] = await Promise.all([
                         redis.exists(inqKey),
                         redis.exists(tgtKey)
@@ -100,7 +112,7 @@ export class KhQuery extends BaseApp {
                 }
                 if (isUpperKH) {
                     targetGroupIds = commonGroups; //KH对应目标渲染群为所有互通群，令commonGroupCount保持为1
-                } else {
+                } else if (!isSelfQuery) {
                     commonGroupCount = commonGroups.length; //kh的目标群只为当前一个群，令commonGroupCount为共同数量
                 }
             }
@@ -122,10 +134,10 @@ export class KhQuery extends BaseApp {
             let gname = getGroupName(groupId, e.bot);
 
             // 先从本地读取记录
-            const historyDetail = await getHistoryDetailed(redis, config, groupId, e.at);
+            const historyDetail = await getHistoryDetailed(redis, config, groupId, targetUid);
             if (historyDetail.corrupt) {
                 corruptGroups.push(gname);
-                log.w(`KH 跳过损坏历史：群 ${groupId} 用户 ${e.at}`);
+                log.w(`KH 跳过损坏历史：群 ${groupId} 用户 ${targetUid}`);
                 continue;
             }
             currentHistory = historyDetail.history;
@@ -136,26 +148,26 @@ export class KhQuery extends BaseApp {
                 const isGroupAllowedNow = isGroupAllowed(groupId, config);
 
                 // 用户黑名单
-                const isUserBlacklisted = (config.userBlacklist || []).includes(Number(e.at));
+                const isUserBlacklisted = (config.userBlacklist || []).includes(Number(targetUid));
 
                 // 只有群被允许，且用户不在黑名单，才拉取数据
                 if (isGroupAllowedNow && !isUserBlacklisted) {
                     try {
-                        // member = await e.bot.pickGroup(groupId).pickMember(e.at).getInfo(true);
-                        member = await e.group.pickMember(e.at).getInfo(true);
-                        // logger.info(`[who_are_you] 获取到当前群用户(${e.at})的实时信息: ${JSON.stringify(member)}`);
+                        // member = await e.bot.pickGroup(groupId).pickMember(targetUid).getInfo(true);
+                        member = await e.group.pickMember(targetUid).getInfo(true);
+                        // logger.info(`[who_are_you] 获取到当前群用户(${targetUid})的实时信息: ${JSON.stringify(member)}`);
                         isHistorical = false; // 实时数据标记
                     } catch (error) {
-                        log.e(`获取当前群用户(${e.at})的实时信息失败: ${error}`);
+                        log.e(`获取当前群用户(${targetUid})的实时信息失败: ${error}`);
                         try {
-                            let fallbackMember = e.group.pickMember(e.at);
+                            let fallbackMember = e.group.pickMember(targetUid);
                             if (fallbackMember && typeof fallbackMember.then === 'function') fallbackMember = await fallbackMember;
                             const raw = fallbackMember?.info && !fallbackMember?.nickname && !fallbackMember?.card
                                 ? fallbackMember.info : fallbackMember;
                             if (raw && (raw.nickname || raw.card)) {
                                 // 不要直接持有成员对象：它可能引用 bot/adapter，导致后续 JSON 序列化循环报错
                                 member = plainMemberFields(raw);
-                                if (!member.user_id) member.user_id = Number(e.at) || e.at;
+                                if (!member.user_id) member.user_id = Number(targetUid) || targetUid;
                                 isHistorical = false;
                             }
                         } catch (fallbackErr) { }
@@ -175,9 +187,13 @@ export class KhQuery extends BaseApp {
             // 提问者的时间信息
             let inquirer = { join_time: 0 };
             if (groupId === e.group_id) {
-                try {
-                    inquirer = await e.bot.pickGroup(groupId).pickMember(e.user_id).getInfo(true);
-                } catch (error) { }
+                if (isSelfQuery && !isHistorical) {
+                    inquirer = member;
+                } else {
+                    try {
+                        inquirer = await e.bot.pickGroup(groupId).pickMember(e.user_id).getInfo(true);
+                    } catch (error) { }
+                }
             }
 
             // 拿到实时数据的，走Update流程检查有没有换头像
@@ -185,7 +201,7 @@ export class KhQuery extends BaseApp {
                 const updateRes = await memberUpdater.processMemberUpdate(member, groupId, gname);
                 currentHistory = updateRes.history;
                 if (updateRes.updated) {
-                    log.i(`已更新群【${gname}】用户(${e.at})的信息`);
+                    log.i(`已更新群【${gname}】用户(${targetUid})的信息`);
                 }
             }
 
@@ -277,7 +293,7 @@ export class KhQuery extends BaseApp {
         // 大写 KH：把个人发言统计与关系网并入同一个合并转发
         if (isUpperKH) {
             try {
-                const extras = await this.buildStatsExtras(e);
+                const extras = await this.buildStatsExtras(e, targetUid);
                 for (const img of extras) {
                     forwardMsgData.push({
                         message: img,
@@ -317,9 +333,9 @@ export class KhQuery extends BaseApp {
     }
 
     // KH 附加：当前群的个人发言统计 + 个人关系网（返回图片数组）
-    async buildStatsExtras(e) {
+    async buildStatsExtras(e, targetUid = e.at) {
         const gid = Number(e.group_id);
-        const targetId = Number(e.at);
+        const targetId = Number(targetUid);
         if (!Number.isSafeInteger(gid) || gid <= 0 || !Number.isSafeInteger(targetId) || targetId <= 0) return [];
         const recorder = currentRecorder();
         if (!recorder || recorder.phase !== '就绪' || !recorder.store) return [];
