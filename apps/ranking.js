@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-09-03 22:39:10
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-19 21:37:06
+ * @LastEditTime: 2026-12-26 18:06:32
  * @FilePath: /kh-plugin/apps/ranking.js
  * @Description: 群员排行
  * 
@@ -198,15 +198,21 @@ export class KhRanking extends BaseApp {
             tempMsgId = res.message_id;
         }
 
-        // 过滤已退群成员
+        // 获取当前群成员列表，用于过滤或置灰标记已退群成员
         let currentMemberMap = null;
-        if (rankType === 'diver' || rankType === 'active' || isQQRank || rankType === 'join' || rankType === 'intimate') {
-            try {
-                currentMemberMap = await e.group.getMemberMap();
-            } catch (err) {
-                log.w(`获取群成员列表失败，排行榜无法过滤已退群成员: ${err}`);
+        let currentMemberIds = null;
+        try {
+            currentMemberMap = await e.group.getMemberMap();
+            if (currentMemberMap instanceof Map) {
+                currentMemberIds = new Set([...currentMemberMap.keys()].map(Number).filter(id => Number.isSafeInteger(id) && id > 0));
+            } else if (currentMemberMap && typeof currentMemberMap === 'object') {
+                currentMemberIds = new Set(Object.keys(currentMemberMap).map(Number).filter(id => Number.isSafeInteger(id) && id > 0));
             }
+        } catch (err) {
+            log.w(`获取群成员列表失败，排行榜无法判断已退群成员: ${err}`);
         }
+        const alwaysFilterLeft = rankType === 'diver' || rankType === 'active' || rankType === 'join' || rankType === 'intimate';
+        const showLeftMembers = !alwaysFilterLeft && config.rankShowLeftMembers !== false;
 
         // 加群大王/最亲群友 只判断qq,降低内存占用
         const joinedMemberSets = new Map();
@@ -302,6 +308,8 @@ export class KhRanking extends BaseApp {
         // 3. 遍历并计算每个人的分数
         for (const key of userKeys) {
             const uid = parseInt(key.split(':').pop());
+            const isLeft = currentMemberIds ? !currentMemberIds.has(uid) : false;
+            if (isLeft && !showLeftMembers) continue;
             const historyJson = historyMap.get(key);
             if (!historyJson) continue;
 
@@ -332,7 +340,6 @@ export class KhRanking extends BaseApp {
                 }
                 displayScore = `${score} 个群`;
             } else if (rankType === 'intimate') {
-                if (currentMemberMap && !currentMemberMap.has(uid)) continue;
                 if (uid === Number(e.user_id)) continue;
                 score = commonGroupCount?.get(uid) || 0;
                 if (score <= 0) continue;
@@ -364,8 +371,7 @@ export class KhRanking extends BaseApp {
                         }
                     }
                 }
-            } else if (rankType === 'diver' || rankType === 'active' || isQQRank) {
-                if (currentMemberMap && !currentMemberMap.has(uid)) continue; // 人已经不在群里，跳过
+            } else if (rankType === 'diver' || rankType === 'active') {
                 score = computeSilenceScore(latestRecord, nowSec);
                 if (score != null) {
                     displayScore = formatDuration(score);
@@ -397,6 +403,7 @@ export class KhRanking extends BaseApp {
 
             rankList.push({
                 uid, displayName, score, displayScore, avatar: avatarBase64,
+                isLeft,
                 silenceDuration,
                 silenceDisplay,
                 silenceRatio,

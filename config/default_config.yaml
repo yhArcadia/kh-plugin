@@ -90,6 +90,9 @@ monitorCD: 600    # 默认10分钟
 wordcloudRankLimit: 20
 # 换头大王/马甲大王排行榜显示的最多人数
 rankLimit: 50
+# 排行榜是否显示已退群成员（默认 true：置灰半透明显示；false：直接隐藏）
+# 仅作用于老/小资历、换头/马甲/专一大王及 QQ 号榜；潜水/活跃/加群/最亲群友榜始终仅统计当前在群成员
+rankShowLeftMembers: true
 
 
 

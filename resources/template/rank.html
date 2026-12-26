@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-08-12 18:18:58
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-23 20:08:00
+ * @LastEditTime: 2026-12-26 18:07:29
  * @FilePath: /kh-plugin/resources/template/rank.html
  * @Description: 群排行榜模板
  * 
@@ -88,6 +88,21 @@
               rgba(248, 251, 255, 0.08) 7px,
               rgba(248, 251, 255, 0.08) 14px
           );
+      }
+      .row.left {
+          opacity: 0.56;
+      }
+      .row.left .avatar {
+          filter: grayscale(100%);
+      }
+      .row.left .bar {
+          background: linear-gradient(90deg, #e5ebf1, #d7e0ea);
+      }
+      .row.left .name {
+          color: #5b6b7d;
+      }
+      .row.left .score {
+          color: #748598;
       }
       .rank-num {
           width: 44px;
@@ -243,7 +258,7 @@
       <main class="content {{if hasSilenceMarker}}has-marker{{/if}}">
         <div class="list">
           {{each list item i}}
-          <div class="row {{if item.promoted}}promoted{{/if}}">
+          <div class="row {{if item.promoted}}promoted{{/if}} {{if item.isLeft}}left{{/if}}">
             <div class="rank-num {{if item.originalRank >= 1000}}mini{{else if item.originalRank >= 100}}small{{/if}}">#{{item.originalRank}}</div>
             <img class="avatar" src="{{item.avatar}}" alt="" />
             <div class="bar-container">

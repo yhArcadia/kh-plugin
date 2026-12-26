@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-09-01 19:24:51
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-15 19:00:10
+ * @LastEditTime: 2026-12-26 18:07:17
  * @FilePath: /kh-plugin/guoba/schemas/tab-basic.js
  * @Description: 基础设置页面
  * 
@@ -43,6 +43,12 @@ export default [
         component: 'InputNumber',
         componentProps: { min: 1, max: 500 },
         bottomHelpMessage: '各类排行榜显示的最大人数(#换头大王、#老资历 等）。'
+    },
+    {
+        field: 'rankShowLeftMembers',
+        label: labels.rankShowLeftMembers,
+        component: 'Switch',
+        bottomHelpMessage: '开启后，老/小资历、换头/马甲/专一大王及 QQ 号榜会保留已退群成员并以置灰半透明展示；关闭后直接不显示。潜水/活跃/加群/最亲群友榜始终仅统计当前在群成员。'
     },
     {
         field: 'reverseHistoryThreshold',

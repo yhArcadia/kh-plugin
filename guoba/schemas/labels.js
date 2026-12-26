@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-09-01 19:24:34
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-23 16:33:36
+ * @LastEditTime: 2026-12-26 18:06:57
  * @FilePath: /kh-plugin/guoba/schemas/labels.js
  * @Description: 
  * 
@@ -20,6 +20,7 @@ export default {
   monitorCD: '实时检测冷却（秒）',
   wordcloudRankLimit: '词云排行人数',
   rankLimit: '排行榜人数',
+  rankShowLeftMembers: '排行榜显示退群成员',
   groupWhitelist: '群白名单',
   groupBlacklist: '群黑名单',
   userBlacklist: '用户黑名单',

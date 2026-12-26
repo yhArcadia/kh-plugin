@@ -2,7 +2,7 @@
  * @Author: 渔火Arcadia  https://github.com/yhArcadia
  * @Date: 2026-08-12 18:26:02
  * @LastEditors: 渔火Arcadia
- * @LastEditTime: 2026-12-23 22:27:42
+ * @LastEditTime: 2026-12-26 18:06:42
  * @FilePath: /kh-plugin/components/config.js
  * @Description: 配置文件管理
  * 
@@ -91,6 +91,7 @@ export const defaultConfig = Object.freeze({
   monitorCD: 600,
   wordcloudRankLimit: 20,
   rankLimit: 50,
+  rankShowLeftMembers: true,
   renderScale: 120,
   pokeEnabled: false,
   pokeGroups: [],
@@ -210,7 +211,7 @@ function normalize(raw = {}, fallbacks = defaultConfig) {
         : [...new Set(value.map(Number).filter(Number.isFinite))];
       if (field === 'pokeGroups') value = value.filter(id => Number.isSafeInteger(id) && id > 0);
     }
-    if (field === 'pokeEnabled') value = Boolean(value);
+    if (field === 'pokeEnabled' || field === 'rankShowLeftMembers') value = Boolean(value);
     if (field === 'updateSchedule' || field === 'orphanScanSchedule' || field === 'htmlCacheCleanSchedule') value = String(value || fallback).trim();
     if (field === 'notifyRules') value = normalizeNotifyRules(value);
     out[field] = value;
